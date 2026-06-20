@@ -5,6 +5,14 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eudi/adapter-solana": "workspace:*",
+    "@eudi/signer-mock": "workspace:*",
+    "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "vitest": "4.1.9"
   }
 }

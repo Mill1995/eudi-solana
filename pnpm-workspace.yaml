@@ -2,6 +2,12 @@ packages:
   - "packages/*"
   - "apps/*"
   - "e2e"
+# @solana/web3.js (e2e) pulls ws's optional native speedups (bufferutil, utf-8-validate). We do
+# NOT run their build scripts (supply-chain policy); ws falls back to pure JS. Acknowledged here so
+# install does not error on the skipped builds.
+ignoredBuiltDependencies:
+  - bufferutil
+  - utf-8-validate
 
 # Pin the package store inside the repo so it works under restricted-write sandboxes
 # and keeps the toolchain hermetic. Mirrors .npmrc store-dir.
