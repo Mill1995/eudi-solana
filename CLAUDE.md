@@ -86,6 +86,15 @@ secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::al
 conditions and all must-fail cases live here. One TS vitest **e2e per phase** (`e2e/`) checks
 real-validator parity. TS **unit/contract** tests cover off-chain logic.
 
+**Where new code goes** (full file map: README "Repository structure"):
+- On-chain instruction → `programs/eudi-gate/src/instructions/` + a typed `GateError` variant; its test
+  → `tests/gate/tests/phaseN_*.rs` (litesvm), asserting a SPECIFIC error for negatives.
+- New holder (e.g. a real wallet) → a `packages/signer-*` package implementing `ProofSigner`; prove it
+  by running `@eudi/signer-contract` unchanged — never edit the suite to fit a signer.
+- New chain → a `packages/adapter-*` implementing `ChainAdapter`, validated by `@eudi/adapter-contract`.
+- Shared types/ports → `packages/proof-core` ONLY (keep it free of chain/crypto deps).
+- One real-runtime check per phase → `e2e/` (vs solana-test-validator); everything else stays litesvm/vitest.
+
 ## Toolchain matrix (a real gotcha)
 
 litesvm 0.13 is built against the Solana **3.x library crates** (`solana-transaction` 3.1.0, etc.).
