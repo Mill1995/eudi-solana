@@ -44,11 +44,11 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
   - **Depends on:** P0-T04
   - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — KAT `yQRu1y2…Bwahc` reproduced independently by python3, TS (`node:crypto`) and Rust (`sha2`); fixed 32-byte fields + u64-BE expiry; 4 TS + 2 Rust tests.
 
-- [ ] **P0-T06** — Minimal program introspects the precompile ix via the Instructions sysvar
-  - **Verifying test:** `tests/gate/tests/phase0_introspect.rs` (**L**)
+- [x] **P0-T06** — Minimal program introspects the precompile ix via the Instructions sysvar
+  - **Verifying test:** `tests/gate/tests/phase0_introspect.rs` (host: parse round-trip + full sysvar path via `construct_instructions_data`)
   - **Acceptance:** a minimal `eudi-gate` instruction reads the sibling secp256r1 ix via `load_instruction_at_checked`, confirms `program_id` and parses the verified message bytes.
   - **Depends on:** P0-T03
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — `parse_verified_message` (single-sig + all-indices-0xFFFF self-contained guard + bounds) & `load_verified_message`; id cross-checked vs the crate; 7 tests. Adversarial review (13 agents): 0 must-fix; 2 confirmed Phase-1-hardening items carried to phase-1 (index-0 binding, empty message); byte-layout verified exact vs agave-precompiles source.
 
 - [ ] **P0-T07** — Tampered signature must PROVABLY fail
   - **Verifying test:** `tests/gate/tests/phase0_tamper.rs` (**L**)

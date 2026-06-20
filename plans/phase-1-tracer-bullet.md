@@ -13,6 +13,18 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
 > **P1-T02 is an early guard:** if Credo cannot sign a KB-JWT with ES256/P-256, that invalidates the
 > design's core assumption — STOP and escalate (ISSUES.md) before any downstream P1 work.
 
+> [!warning] Security carry-overs from the P0-T06 introspection audit (confirmed, deferred to here)
+> The Phase-0 gate proves only *"some secp256r1 precompile verified these exact bytes"* — it does **not**
+> yet bind them. Two items MUST be closed by the binding tasks below (P1-T05/T06):
+> 1. **Bind the message, don't just read it.** `verify_precompile_message` reads the precompile at a
+>    hardcoded index and trusts a caller-supplied `expected_message`. P1 must instead re-derive the
+>    expected commitment on-chain and require the precompile's verified pubkey to be the attested holder
+>    key bound to the tx's Ed25519 signer (and, Phase 2, a fresh nonce + trusted issuer). Keep the index
+>    program-controlled (don't accept a caller-supplied index — avoids an introspection-target attack).
+> 2. **Empty message.** A zero-length verified message currently parses to `Ok(&[])`; commitment
+>    equality in P1 naturally rejects it (a real commitment is never empty), so no separate guard is
+>    needed once binding lands.
+
 ---
 
 - [ ] **P1-T01** — Credo (TS) holder initializes with a P-256 device key (Askar)

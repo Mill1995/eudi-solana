@@ -23,6 +23,7 @@ idl-build = ["anchor-lang/idl-build"]
 anchor-lang = { workspace = true }
 base64 = { workspace = true }
 sha2 = { workspace = true }
+solana-instructions-sysvar = { workspace = true }
 
 [lints]
 workspace = true

@@ -1326,6 +1326,7 @@ dependencies = [
  "anchor-lang",
  "base64 0.22.1",
  "sha2 0.10.9",
+ "solana-instructions-sysvar",
 ]
 
 [[package]]
@@ -1413,9 +1414,13 @@ name = "gate-tests"
 version = "0.0.0"
 dependencies = [
  "agave-feature-set",
+ "eudi-gate",
  "litesvm",
  "p256",
  "sha2 0.10.9",
+ "solana-account-info",
+ "solana-instruction",
+ "solana-instructions-sysvar",
  "solana-keypair",
  "solana-secp256r1-program",
  "solana-signer",

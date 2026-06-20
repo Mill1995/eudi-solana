@@ -14,12 +14,16 @@ path = "src/lib.rs"
 # Empty: helpers live in src/lib.rs and use the dev-deps below via the test harness.
 
 [dev-dependencies]
+eudi-gate = { path = "../../programs/eudi-gate", features = ["no-entrypoint"] }
 litesvm = { workspace = true, features = ["precompiles"] }
 agave-feature-set = { workspace = true }
 solana-keypair = { workspace = true }
 solana-signer = { workspace = true }
 solana-transaction = { workspace = true }
 solana-secp256r1-program = { workspace = true }
+solana-instructions-sysvar = { workspace = true }
+solana-account-info = { workspace = true }
+solana-instruction = { workspace = true }
 p256 = { workspace = true }
 sha2 = { workspace = true }
 
