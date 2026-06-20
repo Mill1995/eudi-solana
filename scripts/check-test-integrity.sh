@@ -16,7 +16,9 @@ set -euo pipefail
 
 msg_file="${1:-.git/COMMIT_EDITMSG}"
 
-test_re='(\.spec\.(ts|tsx|js)$|(^|/)test/|(^|/)tests/|_test\.rs$|/phase[0-9].*\.rs$)'
+# Match test CODE files only — a code extension is required so manifests/docs under a
+# tests/ directory (e.g. tests/gate/Cargo.toml) are NOT treated as tests.
+test_re='(\.spec\.(ts|tsx|js)$|\.test\.(ts|tsx|js)$|_test\.rs$|(^|/)tests?/.*\.rs$)'
 src_re='(programs/.*/src/.*\.rs$|packages/.*/src/.*\.(ts|tsx)$|apps/.*/src/.*\.(ts|tsx)$)'
 
 # Fire ONLY when an EXISTING test is modified or deleted (diff-filter MD) — that is the
