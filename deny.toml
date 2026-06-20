@@ -37,9 +37,14 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.9
+# Don't warn about allowed licenses no current dependency uses (kept for forward-compat).
+unused-allowed-license = "allow"
 
 [bans]
-multiple-versions = "warn"
+# Duplicate crate versions are unavoidable here: the Solana ecosystem's 3.x/4.x crate split
+# means litesvm (4.x) and anchor/solana-program (3.x) pull different versions of shared crates
+# (solana-pubkey, syn, thiserror, ...). Nothing we can dedup, so allow rather than emit noise.
+multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
 

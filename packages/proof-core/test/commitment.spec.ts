@@ -23,7 +23,7 @@ describe("binding commitment derivation", () => {
   it("is a 43-char, OID4VP-charset-legal nonce", () => {
     const nonce = deriveCommitment(KAT_INPUT);
     expect(nonce).toHaveLength(43);
-    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/u);
   });
 
   it("changes when any bound field changes", () => {

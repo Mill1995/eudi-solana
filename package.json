@@ -10,7 +10,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "fmt": "oxfmt --check \"packages/**/*.ts\" \"apps/**/*.ts\" \"e2e/**/*.ts\" \"*.ts\"",
     "fmt:write": "oxfmt \"packages/**/*.ts\" \"apps/**/*.ts\" \"e2e/**/*.ts\" \"*.ts\"",
     "typecheck": "tsc --noEmit",
