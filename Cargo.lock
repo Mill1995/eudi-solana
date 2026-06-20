@@ -1324,6 +1324,8 @@ name = "eudi-gate"
 version = "0.0.0"
 dependencies = [
  "anchor-lang",
+ "base64 0.22.1",
+ "sha2 0.10.9",
 ]
 
 [[package]]

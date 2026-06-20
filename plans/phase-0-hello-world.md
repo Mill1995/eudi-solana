@@ -38,11 +38,11 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
   - **Depends on:** P0-T02
   - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — 6 tests: 64-byte low-S sig, 33-byte compressed key, self-verify, tamper-fail, RFC-6979 determinism, isLowS discriminates high-S.
 
-- [ ] **P0-T05** — TS↔Rust commitment parity (known-answer vectors)
-  - **Verifying test:** `packages/proof-core/test/commitment.spec.ts` (**T**) + a matching Rust unit test
+- [x] **P0-T05** — TS↔Rust commitment parity (known-answer vectors)
+  - **Verifying test:** `packages/proof-core/test/commitment.spec.ts` (**T**) + `programs/eudi-gate/src/commitment.rs::tests::matches_cross_language_kat` (**L-host**)
   - **Acceptance:** `base64url_nopad(SHA-256(domain‖pubkey‖action‖freshness‖expiry))` produces identical 43-char output in TS and Rust for shared KATs; charset-legal for the OID4VP nonce.
   - **Depends on:** P0-T04
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — KAT `yQRu1y2…Bwahc` reproduced independently by python3, TS (`node:crypto`) and Rust (`sha2`); fixed 32-byte fields + u64-BE expiry; 4 TS + 2 Rust tests.
 
 - [ ] **P0-T06** — Minimal program introspects the precompile ix via the Instructions sysvar
   - **Verifying test:** `tests/gate/tests/phase0_introspect.rs` (**L**)

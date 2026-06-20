@@ -20,7 +20,7 @@
     "rust:fmt": "cargo fmt --all --check",
     "rust:test": "cargo test --workspace",
     "rust:deny": "cargo deny check",
-    "verify": "pnpm fmt && pnpm lint && pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:deny",
+    "verify": "pnpm fmt && pnpm lint && pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test && pnpm rust:deny",
     "progress": "bash scripts/progress.sh"
   },
   "devDependencies": {

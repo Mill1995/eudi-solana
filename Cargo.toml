@@ -33,6 +33,7 @@ agave-feature-set = "=4.0.0"
 p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
 thiserror = "=2.0.18"
 sha2 = "=0.10.9"
+base64 = "=0.22.1"
 
 # Lints applied across every workspace crate. Each crate opts in with
 # `[lints] workspace = true`. CI runs `clippy -- -D warnings`, so EVERY lint set to

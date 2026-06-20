@@ -10,6 +10,7 @@
 
 use anchor_lang::prelude::*;
 
+pub mod commitment;
 pub mod error;
 
 // PLACEHOLDER id — replaced by `anchor keys sync` after the first build (also updated in
