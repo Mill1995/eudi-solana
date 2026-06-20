@@ -25,6 +25,14 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
 >    equality in P1 naturally rejects it (a real commitment is never empty), so no separate guard is
 >    needed once binding lands.
 
+> [!note] Carry-over from the P0-T07/T08 must-fail audit (deferred to here)
+> The Phase-0 tamper test (P0-T07) covers signature- and message-byte flips per its spec, but not a
+> **tampered public key**. Once P1 binds the precompile's verified pubkey to the attested holder key
+> (item 1 above), add a must-fail twin that flips a byte of the bound pubkey. Note: a corrupted
+> compressed point may surface as `PrecompileError::InvalidPublicKey` (code 0) rather than
+> `InvalidSignature` (2), or as a binding `GateError` — assert the SPECIFIC variant for the case built,
+> never "any failure".
+
 ---
 
 - [ ] **P1-T01** — Credo (TS) holder initializes with a P-256 device key (Askar)

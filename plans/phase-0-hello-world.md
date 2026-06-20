@@ -50,17 +50,17 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
   - **Depends on:** P0-T03
   - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — `parse_verified_message` (single-sig + all-indices-0xFFFF self-contained guard + bounds) & `load_verified_message`; id cross-checked vs the crate; 7 tests. Adversarial review (13 agents): 0 must-fix; 2 confirmed Phase-1-hardening items carried to phase-1 (index-0 binding, empty message); byte-layout verified exact vs agave-precompiles source.
 
-- [ ] **P0-T07** — Tampered signature must PROVABLY fail
+- [x] **P0-T07** — Tampered signature must PROVABLY fail
   - **Verifying test:** `tests/gate/tests/phase0_tamper.rs` (**L**)
   - **Acceptance:** flipping one signature/message byte makes the precompile reject the tx (specific failure, not a panic).
   - **Depends on:** P0-T03
-  - **Type:** must-fail · **Status:**
+  - **Type:** must-fail · **Status:** ✅ 2026-06-20 · _commit pending_ — sig-byte (in `r`) & message-byte tamper each rejected with the SPECIFIC `PrecompileError::InvalidSignature` (`Custom(2)`); valid twin accepted via the same `run_precompile` harness, so the flipped bit is the sole cause. Mutation-verified teeth (neutralizing each flip → RED). Shared fixtures hoisted to `tests/gate/tests/common/mod.rs`. Adversarial review (6 agents): verdict SHIP, 0 must-fix.
 
-- [ ] **P0-T08** — High-S (malleable) signature must PROVABLY fail
+- [x] **P0-T08** — High-S (malleable) signature must PROVABLY fail
   - **Verifying test:** `tests/gate/tests/phase0_high_s.rs` (**L**)
   - **Acceptance:** a non-low-S signature is rejected by the precompile (SIMD-0075 enforces low-S).
   - **Depends on:** P0-T03
-  - **Type:** must-fail · **Status:**
+  - **Type:** must-fail · **Status:** ✅ 2026-06-20 · _commit pending_ — low-S twin accepted, high-S `(r, n−s)` twin rejected with `PrecompileError::InvalidSignature`. `sign_high_s` proves off-chain the twin is otherwise a VALID ECDSA sig (default p256 verify doesn't enforce low-S), so the rejection is provably the low-S policy ALONE, not a broken sig. Mutation-verified teeth. Adversarial review: SHIP, 0 must-fix.
 
 - [ ] **P0-T09** — Mock signer passes the shared signer contract
   - **Verifying test:** `packages/signer-mock/test/contract.spec.ts` (**T**) via `@eudi/signer-contract`

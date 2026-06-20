@@ -18,12 +18,12 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 
 | Phase | Done | Total | Gate met |
 |-------|------|-------|----------|
-| 0 — Hello world      | 6 | 11 | ☐ |
+| 0 — Hello world      | 8 | 11 | ☐ |
 | 1 — Tracer bullet    | 0 | 9  | ☐ |
 | 2 — Harden the core  | 0 | 20 | ☐ |
 | 3 — Showcase         | 0 | 5  | ☐ |
 | 4 — Real phone wallet| 0 | 6  | ☐ |
-| **Total**            | 0 | 51 | |
+| **Total**            | 8 | 51 | |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
 Must-fail coverage (Phase 2): 0 / 8 negatives green.

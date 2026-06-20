@@ -20,17 +20,30 @@ msg_file="${1:-.git/COMMIT_EDITMSG}"
 # tests/ directory (e.g. tests/gate/Cargo.toml) are NOT treated as tests.
 test_re='(\.spec\.(ts|tsx|js)$|\.test\.(ts|tsx|js)$|_test\.rs$|(^|/)tests?/.*\.rs$)'
 src_re='(programs/.*/src/.*\.rs$|packages/.*/src/.*\.(ts|tsx)$|apps/.*/src/.*\.(ts|tsx)$)'
+# Shared test-harness files: a test-crate lib (tests/<crate>/src/*.rs) or a shared module
+# (tests/**/common*.rs). One edit here can silently weaken MANY tests at once (e.g. relaxing
+# a shared rejection assertion), so a change to one always demands justification — even with
+# no source change, which the test+source rule below would otherwise miss.
+harness_re='(^|/)tests?/.*/src/.*\.rs$|(^|/)tests?/.*/common(/.*)?\.rs$'
 
-# Fire ONLY when an EXISTING test is modified or deleted (diff-filter MD) — that is the
-# weakening risk. Newly ADDED tests alongside source are the normal TDD red→green pattern
-# and never need a justification.
+# Fire when an EXISTING test is modified or deleted (diff-filter MD) — that is the weakening
+# risk. Newly ADDED tests alongside source are the normal TDD red→green pattern and never need
+# a justification.
 modified_tests="$(git diff --cached --name-only --diff-filter=MD | grep -E "$test_re" || true)"
 changed_source="$(git diff --cached --name-only --diff-filter=ACMRD | grep -E "$src_re" || true)"
+modified_harness="$(git diff --cached --name-only --diff-filter=MD | grep -E "$harness_re" || true)"
 
+reason=""
 if [ -n "$modified_tests" ] && [ -n "$changed_source" ]; then
+  reason="modifies/deletes an existing test AND changes source"
+elif [ -n "$modified_harness" ]; then
+  reason="modifies/deletes a shared test-harness file (one edit can weaken many tests)"
+fi
+
+if [ -n "$reason" ]; then
   if ! grep -q '^TEST-CHANGE-JUSTIFIED:' "$msg_file"; then
-    cat >&2 <<'ERR'
-✗ Honesty gate: this commit MODIFIES/DELETES an existing test AND changes source.
+    cat >&2 <<ERR
+✗ Honesty gate: this commit $reason.
 
   Tests must never be weakened to make code pass. If this test change is
   legitimate, document it by adding a trailer to your commit message:
