@@ -25,6 +25,19 @@ envelope binds on Solana today and on an EVM L2 later without re-signing. See
 - The chain's address shape leaks back into how the pubkey is stuffed into the OpenID4VP nonce;
   the commitment uses the raw 32-byte Ed25519 key for Solana.
 
+## Two fields the signer contract treats specially
+
+- **`rawMessage` is opaque, not `utf8(challenge)`.** The Phase-0 mock signs the challenge string
+  directly, so for it `rawMessage == utf8(challenge)`. A real wallet signs the KB-JWT input
+  `base64url(header).base64url(payload)`, where the challenge is only the `nonce` *claim* inside the
+  payload. So `@eudi/signer-contract` proves binding via an injected per-signer predicate
+  (`bindsChallenge`), never by assuming `rawMessage == utf8(challenge)`.
+- **`expiry` is advisory at the signer layer.** The authoritative expiry is the one folded into the
+  commitment (`SHA-256(… ‖ expiry_u64_be)`) and re-derived + enforced **on-chain** (the gate's
+  freshness check). A signer can only report a sane future bound — it cannot recover the committed
+  expiry from the opaque challenge — so the contract sanity-checks `expiry` is in the future and
+  leaves consistency to the chain.
+
 ## The swappable seam
 
 Every `ProofSigner` (mock ES256 → Credo → phone wallet) and every `ChainAdapter` (Solana → EVM)

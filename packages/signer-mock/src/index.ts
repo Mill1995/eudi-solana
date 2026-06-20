@@ -7,3 +7,4 @@ export {
   signEs256,
   verifyEs256,
 } from "./es256";
+export { MockSigner } from "./mock-signer";

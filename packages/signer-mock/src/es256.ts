@@ -1,20 +1,29 @@
 import { p256 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
-/** A P-256 keypair: 32-byte secret scalar + 33-byte SEC1-compressed public key. */
+/**
+ * A P-256 keypair carrying both SEC1 public-key encodings the {@link ProofEnvelope} needs:
+ * 33-byte compressed (Solana precompile) and 64-byte uncompressed without the `0x04` tag (EVM).
+ */
 export interface Es256KeyPair {
   readonly secretKey: Uint8Array;
   readonly publicKeyCompressed: Uint8Array;
+  readonly publicKeyUncompressed: Uint8Array;
 }
 
 /**
  * Derive the keypair for a fixed 32-byte secret scalar (deterministic).
  *
  * @param secretKey - 32-byte P-256 secret scalar.
- * @returns The keypair with a SEC1-compressed (33-byte) public key.
+ * @returns The keypair with both SEC1 public-key encodings.
  */
 export function deriveEs256KeyPair(secretKey: Uint8Array): Es256KeyPair {
-  return { secretKey, publicKeyCompressed: p256.getPublicKey(secretKey, true) };
+  return {
+    secretKey,
+    publicKeyCompressed: p256.getPublicKey(secretKey, true),
+    // getPublicKey(false) is 65 bytes (0x04 || X || Y); the envelope wants the 64-byte body.
+    publicKeyUncompressed: p256.getPublicKey(secretKey, false).slice(1),
+  };
 }
 
 /**

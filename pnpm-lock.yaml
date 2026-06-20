@@ -36,18 +36,38 @@ importers:
 
   packages/proof-core: {}
 
-  packages/signer-contract: {}
-
-  packages/signer-credo: {}
-
-  packages/signer-mock:
+  packages/signer-contract:
     dependencies:
+      '@eudi/proof-core':
+        specifier: workspace:*
+        version: link:../proof-core
       '@noble/curves':
         specifier: 2.2.0
         version: 2.2.0
       '@noble/hashes':
         specifier: 2.2.0
         version: 2.2.0
+      vitest:
+        specifier: 4.1.9
+        version: 4.1.9(@types/node@22.19.21)(vite@8.0.16(@types/node@22.19.21))
+
+  packages/signer-credo: {}
+
+  packages/signer-mock:
+    dependencies:
+      '@eudi/proof-core':
+        specifier: workspace:*
+        version: link:../proof-core
+      '@noble/curves':
+        specifier: 2.2.0
+        version: 2.2.0
+      '@noble/hashes':
+        specifier: 2.2.0
+        version: 2.2.0
+    devDependencies:
+      '@eudi/signer-contract':
+        specifier: workspace:*
+        version: link:../signer-contract
 
   packages/verifier-client: {}
 

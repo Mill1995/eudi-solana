@@ -8,7 +8,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@eudi/proof-core": "workspace:*",
     "@noble/curves": "2.2.0",
     "@noble/hashes": "2.2.0"
+  },
+  "devDependencies": {
+    "@eudi/signer-contract": "workspace:*"
   }
 }

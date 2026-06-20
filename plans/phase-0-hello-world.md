@@ -62,11 +62,11 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
   - **Depends on:** P0-T03
   - **Type:** must-fail · **Status:** ✅ 2026-06-20 · _commit pending_ — low-S twin accepted, high-S `(r, n−s)` twin rejected with `PrecompileError::InvalidSignature`. `sign_high_s` proves off-chain the twin is otherwise a VALID ECDSA sig (default p256 verify doesn't enforce low-S), so the rejection is provably the low-S policy ALONE, not a broken sig. Mutation-verified teeth. Adversarial review: SHIP, 0 must-fix.
 
-- [ ] **P0-T09** — Mock signer passes the shared signer contract
+- [x] **P0-T09** — Mock signer passes the shared signer contract
   - **Verifying test:** `packages/signer-mock/test/contract.spec.ts` (**T**) via `@eudi/signer-contract`
   - **Acceptance:** `MockSigner` (hand-rolled ES256) satisfies the shared `runSignerContract` suite (both pubkey encodings consistent, digest == SHA256(raw), low-S, expiry future).
   - **Depends on:** P0-T04, P0-T05
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — built `runSignerContract` (signer-agnostic; independently re-verifies every envelope invariant with `@noble`) + `MockSigner`. Contract proves: field sizes, digest==SHA256(raw), compressed/uncompressed same point, low-S, verifies under BOTH encodings, negative-verify, expiry future, and challenge-binding via an injected `bindsChallenge` predicate (asserted both directions) + distinct-challenge→distinct-rawMessage — run as a property over a challenge table. Mutation-verified teeth (wrong digest / past expiry / ignored challenge / inconsistent pubkey each trip the matching check). Adversarial review (4 agents): SHIP, 0 must-fix (binding-soundness + vitest-dep should-fixes addressed).
 
 - [ ] **P0-T10** — E2E parity: mock → adapter → validator accepts; tampered rejected
   - **Verifying test:** `e2e/test/phase0.e2e.spec.ts` (**E**)
