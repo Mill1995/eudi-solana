@@ -1417,14 +1417,16 @@ dependencies = [
  "eudi-gate",
  "litesvm",
  "p256",
- "sha2 0.10.9",
  "solana-account-info",
  "solana-instruction",
+ "solana-instruction-error",
  "solana-instructions-sysvar",
  "solana-keypair",
+ "solana-precompile-error",
  "solana-secp256r1-program",
  "solana-signer",
  "solana-transaction",
+ "solana-transaction-error",
 ]
 
 [[package]]

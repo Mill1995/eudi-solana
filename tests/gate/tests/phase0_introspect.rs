@@ -11,35 +11,15 @@ use eudi_gate::error::GateError;
 use eudi_gate::introspection::{
     load_verified_message, parse_verified_message, SECP256R1_PROGRAM_ID,
 };
-use p256::ecdsa::signature::Signer as _;
-use p256::ecdsa::{Signature, SigningKey};
+use gate_tests::{sign_low_s, test_pubkey};
 use solana_account_info::AccountInfo;
 use solana_instruction::BorrowedInstruction;
 use solana_instructions_sysvar::{construct_instructions_data, id as instructions_sysvar_id};
 use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
 
-const TEST_SK: [u8; 32] = [
-    0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x01,
-    0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x20,
-];
-
 /// Build a real secp256r1 precompile instruction over `message`, returning its instruction data.
 fn precompile_data(message: &[u8]) -> Vec<u8> {
-    let sk = SigningKey::from_slice(&TEST_SK).expect("valid P-256 scalar");
-    let signature: Signature = sk.sign(message);
-    let signature = signature.normalize_s().unwrap_or(signature);
-    let pubkey: [u8; 33] = sk
-        .verifying_key()
-        .to_encoded_point(true)
-        .as_bytes()
-        .try_into()
-        .expect("33-byte compressed pubkey");
-    let signature: [u8; 64] = signature
-        .to_bytes()
-        .as_slice()
-        .try_into()
-        .expect("64-byte signature");
-    new_secp256r1_instruction_with_signature(message, &signature, &pubkey).data
+    new_secp256r1_instruction_with_signature(message, &sign_low_s(message), &test_pubkey()).data
 }
 
 #[test]

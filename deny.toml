@@ -32,13 +32,16 @@ allow = [
     "MIT",
     "BSD-2-Clause",
     "BSD-3-Clause",
-    "ISC",
     "Unicode-3.0",
     "Zlib",
+    # Public-domain-equivalent (no attribution required); strictly more permissive than MIT.
+    # Reached only via the litesvm test toolchain (enum-iterator -> agave-syscalls).
+    "0BSD",
 ]
 confidence-threshold = 0.9
-# Don't warn about allowed licenses no current dependency uses (kept for forward-compat).
-unused-allowed-license = "allow"
+# Surface (don't silence) an allow-list entry no scanned crate uses — a stale entry then shows
+# up as a warning instead of hiding, which also flags if the scanned graph silently shrinks.
+unused-allowed-license = "warn"
 
 [bans]
 # Duplicate crate versions are unavoidable here: the Solana ecosystem's 3.x/4.x crate split

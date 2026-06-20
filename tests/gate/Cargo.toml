@@ -6,26 +6,33 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-# Test-only crate: no library/binary, just integration tests under tests/.
+# The lib hosts the shared test harness (src/lib.rs); the executable assertions live in
+# tests/. This crate is test-only and never published.
 [lib]
 path = "src/lib.rs"
 
+# The harness in src/lib.rs genuinely uses these, so they are normal dependencies of this
+# (test-only) crate. Declaring them here — rather than as dev-dependencies — also keeps the
+# whole litesvm test toolchain inside `cargo deny`'s audit scope, which does not traverse a
+# workspace crate's dev-dependency subtree.
 [dependencies]
-# Empty: helpers live in src/lib.rs and use the dev-deps below via the test harness.
-
-[dev-dependencies]
-eudi-gate = { path = "../../programs/eudi-gate", features = ["no-entrypoint"] }
 litesvm = { workspace = true, features = ["precompiles"] }
 agave-feature-set = { workspace = true }
+p256 = { workspace = true }
 solana-keypair = { workspace = true }
 solana-signer = { workspace = true }
 solana-transaction = { workspace = true }
 solana-secp256r1-program = { workspace = true }
+solana-transaction-error = { workspace = true }
+solana-instruction-error = { workspace = true }
+solana-precompile-error = { workspace = true }
+
+# Used only by the introspection test under tests/, not by the harness lib.
+[dev-dependencies]
+eudi-gate = { path = "../../programs/eudi-gate", features = ["no-entrypoint"] }
 solana-instructions-sysvar = { workspace = true }
 solana-account-info = { workspace = true }
 solana-instruction = { workspace = true }
-p256 = { workspace = true }
-sha2 = { workspace = true }
 
 [lints]
 workspace = true
