@@ -68,14 +68,14 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
   - **Depends on:** P0-T04, P0-T05
   - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — built `runSignerContract` (signer-agnostic; independently re-verifies every envelope invariant with `@noble`) + `MockSigner`. Contract proves: field sizes, digest==SHA256(raw), compressed/uncompressed same point, low-S, verifies under BOTH encodings, negative-verify, expiry future, and challenge-binding via an injected `bindsChallenge` predicate (asserted both directions) + distinct-challenge→distinct-rawMessage — run as a property over a challenge table. Mutation-verified teeth (wrong digest / past expiry / ignored challenge / inconsistent pubkey each trip the matching check). Adversarial review (4 agents): SHIP, 0 must-fix (binding-soundness + vitest-dep should-fixes addressed).
 
-- [ ] **P0-T10** — E2E parity: mock → adapter → validator accepts; tampered rejected
+- [x] **P0-T10** — E2E parity: mock → adapter → validator accepts; tampered rejected
   - **Verifying test:** `e2e/test/phase0.e2e.spec.ts` (**E**)
   - **Acceptance:** the Solana adapter builds the precompile ix from a mock envelope; a real `solana-test-validator` accepts the valid tx and rejects the tampered one — matching litesvm.
   - **Depends on:** P0-T06, P0-T09
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — GREEN against a real `solana-test-validator` 4.0.3 (user-run): valid mock→`@eudi/adapter-solana`→tx accepted; one-bit-tampered sig rejected with `Custom(2)` = `InvalidSignature` (litesvm parity, via `simulateTransaction`). Adapter emits byte-for-byte the canonical Rust `new_secp256r1_instruction_with_signature` (KAT parity incl. a real MockSigner envelope → @noble RFC-6979 == Rust p256). Adversarial review (4 agents): SHIP after tightening the tampered assertion to the specific code.
 
-- [ ] **P0-T11** — Phase-0 acceptance gate
+- [x] **P0-T11** — Phase-0 acceptance gate
   - **Verifying test:** `tests/gate/tests/phase0_*` + `packages/*` Phase-0 specs + `e2e/test/phase0.e2e.spec.ts` all green
   - **Acceptance:** full Phase-0 suite green; tampered + high-S provably fail; reported to the user before Phase 1.
   - **Depends on:** P0-T07, P0-T08, P0-T10
-  - **Type:** gate · **Status:**
+  - **Type:** gate · **Status:** ✅ 2026-06-20 · _commit pending_ — full Phase-0 suite GREEN: `pnpm verify` (oxfmt/oxlint/tsc/vitest + cargo fmt/clippy -Dwarnings/test/deny) EXIT 0; litesvm tamper + high-S provably fail with the specific `PrecompileError::InvalidSignature`; the validator e2e passes (user-run). Reported to the user; Phase 0 sign-off pending the user's go-ahead for Phase 1.
