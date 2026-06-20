@@ -14,29 +14,29 @@ provably fail. _Build-in-public line:_ "Solana verifying the same curve your pho
 
 ---
 
-- [ ] **P0-T01** — Toolchain bootstrap: install Solana CLI 4.0.3 + Anchor 1.0.2 (avm); `git init`
+- [x] **P0-T01** — Toolchain bootstrap: install Solana CLI 4.0.3 + Anchor 1.0.2 (avm); `git init`
   - **Verifying test:** `solana --version`, `anchor --version`, `git status` all succeed at pinned versions
   - **Acceptance:** versions match `.tool-versions` / `Anchor.toml`; repo is a git repo. (See ISSUE-0001 — likely a user-run step.)
   - **Depends on:** —
-  - **Type:** setup · **Status:**
+  - **Type:** setup · **Status:** ✅ 2026-06-20 · 384d9e9 — git initialized; solana 4.0.3, anchor 1.0.2 confirmed.
 
-- [ ] **P0-T02** — Scaffold compiles: `cargo build` + `pnpm install` + `tsc --noEmit` + `vitest` green
+- [x] **P0-T02** — Scaffold compiles: `cargo build` + `pnpm install` + `tsc --noEmit` + `vitest` green
   - **Verifying test:** `pnpm verify` exits 0; `cargo build --workspace` exits 0
   - **Acceptance:** the committed scaffold builds and the (empty/stub) suites pass under the installed toolchain.
   - **Depends on:** P0-T01
-  - **Type:** setup · **Status:**
+  - **Type:** setup · **Status:** ✅ 2026-06-20 · 384d9e9 — `pnpm verify` + `cargo test --workspace` green.
 
-- [ ] **P0-T03** — Precompile smoke: litesvm accepts a valid low-S P-256 signature
+- [x] **P0-T03** — Precompile smoke: litesvm accepts a valid low-S P-256 signature
   - **Verifying test:** `tests/gate/tests/phase0_precompile_smoke.rs::precompile_accepts_valid_low_s_signature` (**L**)
   - **Acceptance:** a fixed-key P-256 signature over a message verifies via the secp256r1 precompile under litesvm (`precompiles` + `FeatureSet::all_enabled()`). _If this can't pass, STOP & open an issue — everything downstream depends on it._
   - **Depends on:** P0-T02
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · 384d9e9 — precompile verifies a valid low-S P-256 sig in-process.
 
-- [ ] **P0-T04** — TS ES256 helper signs + self-verifies; S is low
+- [x] **P0-T04** — TS ES256 helper signs + self-verifies; S is low
   - **Verifying test:** `packages/signer-mock/test/es256.spec.ts` (**T**)
   - **Acceptance:** `@noble/curves` p256 helper produces a 64-byte low-S signature and a 33-byte compressed pubkey; self-verifies.
   - **Depends on:** P0-T02
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** ✅ 2026-06-20 · _commit pending_ — 6 tests: 64-byte low-S sig, 33-byte compressed key, self-verify, tamper-fail, RFC-6979 determinism, isLowS discriminates high-S.
 
 - [ ] **P0-T05** — TS↔Rust commitment parity (known-answer vectors)
   - **Verifying test:** `packages/proof-core/test/commitment.spec.ts` (**T**) + a matching Rust unit test
