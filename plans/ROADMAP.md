@@ -1,0 +1,57 @@
+# Build Roadmap — EUDI Wallet × Solana
+
+> **Design reference:** [`../docs/design/EUDI-Wallet-and-Solana.md`](../docs/design/EUDI-Wallet-and-Solana.md)
+> (a snapshot of the canonical Obsidian design note).
+> This file is the **source of truth for execution status.** Tick boxes in the per-phase
+> files as work completes; the vault note only mirrors a coarse current-phase line.
+
+<!-- VAULT-LINK: canonical design note — "EUDI Wallet and Solana" in the Obsidian vault.
+     Absolute local path lives in ../DESIGN.local.md (gitignored). -->
+
+## What this is
+
+A proof of concept that binds an EU Digital Identity (EUDI) Wallet to Solana on-chain
+actions via the shared **P-256 (secp256r1)** curve and Solana's **SIMD-0075** precompile.
+The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PROCESS.md)).
+
+## Progress
+
+| Phase | Done | Total | Gate met |
+|-------|------|-------|----------|
+| 0 — Hello world      | 0 | 11 | ☐ |
+| 1 — Tracer bullet    | 0 | 9  | ☐ |
+| 2 — Harden the core  | 0 | 20 | ☐ |
+| 3 — Showcase         | 0 | 5  | ☐ |
+| 4 — Real phone wallet| 0 | 6  | ☐ |
+| **Total**            | 0 | 51 | |
+
+Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
+Must-fail coverage (Phase 2): 0 / 8 negatives green.
+Run `pnpm progress` (or `bash scripts/progress.sh`) for live counts.
+
+## Phases
+
+- [ ] **[Phase 0 — Hello world](phase-0-hello-world.md)** · hand-rolled ES256 verified by the precompile on litesvm + validator; tampered/high-S provably fail.
+- [ ] **[Phase 1 — Tracer bullet](phase-1-tracer-bullet.md)** · a real Credo-emitted SD-JWT VC KB-JWT gates a Solana action end-to-end. _Kills the #1 integration risk._
+- [ ] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer / sd_hash all provably fail; full real flow. _THE reusable artifact._
+- [ ] **[Phase 3 — Showcase](phase-3-showcase.md)** · scripted human-authorization-for-agents policy agent + CLI + minimal web viz.
+- [ ] **[Phase 4 — Real phone wallet + funding](phase-4-real-phone-wallet.md)** · France Identité / EasyPID; stretch EVM adapter; Superteam/Colosseum.
+
+## Phase-2 success benchmark (the headline gate)
+
+A transaction passes **IFF** (KB-JWT P-256 sig valid **AND** its `nonce` re-derives to the
+bound Solana signer + action **AND** nonce fresh/unconsumed **AND** not expired **AND**
+`aud` == verifier **AND** `sd_hash` matches **AND** issuer attested-trusted), and provably
+**fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience, unknown-issuer.
+Hitting this de-risks ~80% of every idea in the design note.
+
+## Toolchain (pinned, validated 2026-06-20)
+
+| tool | version | notes |
+|------|---------|-------|
+| rustc | 1.95.0 | `rust-toolchain.toml` |
+| Solana CLI (Agave) | 4.0.3 | `Anchor.toml`, `.tool-versions` |
+| Anchor | 1.0.2 (avm) | `Anchor.toml` |
+| Node / pnpm | 22 / 11.5.2 | `.nvmrc`, `package.json` |
+| on-chain crates | anchor-lang 1.0.2 · litesvm 0.13.0 · solana-{keypair,signer,transaction} 3.x · solana-secp256r1-program 3.0.0 · agave-feature-set 4.0.0 | matrix builds + smoke test green; `Cargo.lock` committed |
+| TS deps | typescript 6.0.3 · vitest 4.1.9 · oxlint 1.70.0 · oxfmt 0.55.0 · @solana/web3.js 1.98.4 · @noble/curves 2.2.0 | pinned exact |

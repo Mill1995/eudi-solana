@@ -1,0 +1,36 @@
+# Local-only design pointer (holds the absolute Obsidian vault path — never commit)
+DESIGN.local.md
+
+# Rust / Anchor
+/target
+**/target
+Cargo.lock.orig
+test-ledger/
+.anchor/
+**/*.rs.bk
+
+# Node / TS
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.pnpm-store/
+.vitest/
+coverage/
+
+# Solana keypairs (never commit secrets)
+*.json.key
+**/keypairs/*.json
+!Anchor.toml
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json

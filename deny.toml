@@ -1,0 +1,51 @@
+# cargo-deny configuration. Run: cargo deny check
+# Enforces license policy, advisory scanning, and source restrictions.
+
+[advisories]
+version = 2
+yanked = "deny"
+# Vulnerabilities fail the check (default severity behaviour in cargo-deny v2).
+#
+# The following advisories all originate in the TRANSITIVE Solana/Anchor dependency tree
+# (not our code) and cannot be upgraded independently of the pinned Solana stack. They are
+# the well-known set every Solana program inherits today. Tracked for review in
+# plans/ISSUES.md (ISSUE-0002); revisit when the upstream Solana/Anchor stack updates.
+ignore = [
+    # Unmaintained (informational) — transitive via solana-*/anchor-*.
+    "RUSTSEC-2021-0139", # ansi_term unmaintained
+    "RUSTSEC-2024-0388", # derivative unmaintained
+    "RUSTSEC-2024-0436", # paste unmaintained
+    "RUSTSEC-2025-0141", # bincode 1.x unmaintained
+    "RUSTSEC-2025-0161", # libsecp256k1 unmaintained
+    # Vulnerabilities — present via Solana's ed25519/curve25519 stack, NOT on our P-256
+    # precompile path; neither exploitable in this project's usage pattern. Re-audit on bump.
+    "RUSTSEC-2022-0093", # ed25519-dalek double-public-key signing oracle (1.x)
+    "RUSTSEC-2024-0344", # curve25519-dalek Scalar sub timing variability
+]
+
+[licenses]
+version = 2
+# Permissive licenses only; copyleft is denied by omission.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Solana/Anchor crates that may resolve from git are added here explicitly when needed.
+allow-git = []

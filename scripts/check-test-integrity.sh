@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The honesty gate (commit-msg hook).
+#
+# Enforces the project's hard rule: tests are never weakened to make code pass.
+# If a commit MODIFIES OR DELETES an existing test file while also changing source, the
+# commit message must carry an explicit `TEST-CHANGE-JUSTIFIED: <reason>` trailer
+# documenting why the test change is legitimate (a renamed symbol, a corrected assertion
+# the design review approved, etc.) — never "loosened so the code passes". Newly ADDED
+# tests are the normal TDD red→green pattern and do not trigger this gate.
+#
+# This does not prove intent; it forces a human to pause and justify, and leaves an
+# auditable trail. The real guarantee comes from negative tests asserting a SPECIFIC
+# error variant (see plans/PROCESS.md), which cannot be silently relaxed to "any
+# failure" without showing up in review.
+set -euo pipefail
+
+msg_file="${1:-.git/COMMIT_EDITMSG}"
+
+test_re='(\.spec\.(ts|tsx|js)$|(^|/)test/|(^|/)tests/|_test\.rs$|/phase[0-9].*\.rs$)'
+src_re='(programs/.*/src/.*\.rs$|packages/.*/src/.*\.(ts|tsx)$|apps/.*/src/.*\.(ts|tsx)$)'
+
+# Fire ONLY when an EXISTING test is modified or deleted (diff-filter MD) — that is the
+# weakening risk. Newly ADDED tests alongside source are the normal TDD red→green pattern
+# and never need a justification.
+modified_tests="$(git diff --cached --name-only --diff-filter=MD | grep -E "$test_re" || true)"
+changed_source="$(git diff --cached --name-only --diff-filter=ACMRD | grep -E "$src_re" || true)"
+
+if [ -n "$modified_tests" ] && [ -n "$changed_source" ]; then
+  if ! grep -q '^TEST-CHANGE-JUSTIFIED:' "$msg_file"; then
+    cat >&2 <<'ERR'
+✗ Honesty gate: this commit MODIFIES/DELETES an existing test AND changes source.
+
+  Tests must never be weakened to make code pass. If this test change is
+  legitimate, document it by adding a trailer to your commit message:
+
+      TEST-CHANGE-JUSTIFIED: <why the test change is correct, not a weakening>
+
+  If you cannot honestly justify it, STOP and open an entry in plans/ISSUES.md
+  for review instead of editing the test.
+ERR
+    exit 1
+  fi
+fi
+exit 0

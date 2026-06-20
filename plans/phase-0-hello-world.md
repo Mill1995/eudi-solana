@@ -1,0 +1,81 @@
+# Phase 0 — Hello world
+
+<!-- VAULT-LINK: design note → "Build roadmap" / "Phase 0 — Hello world". -->
+
+**Goal:** prove the SIMD-0075 secp256r1 precompile path end-to-end with a hand-rolled ES256
+signature — verified on litesvm and on a real validator — and that a tampered or high-S signature
+provably fails. This is the foundation everything else stands on.
+
+**Acceptance gate (P0-T11):** the full Phase-0 suite is green AND the tampered + high-S negatives
+provably fail. _Build-in-public line:_ "Solana verifying the same curve your phone's secure enclave uses."
+
+> Test layers: **L** = Rust litesvm · **T** = TS vitest unit/contract · **E** = TS vitest e2e vs validator.
+> See [`PROCESS.md`](PROCESS.md) for the per-task loop and Definition of Done.
+
+---
+
+- [ ] **P0-T01** — Toolchain bootstrap: install Solana CLI 4.0.3 + Anchor 1.0.2 (avm); `git init`
+  - **Verifying test:** `solana --version`, `anchor --version`, `git status` all succeed at pinned versions
+  - **Acceptance:** versions match `.tool-versions` / `Anchor.toml`; repo is a git repo. (See ISSUE-0001 — likely a user-run step.)
+  - **Depends on:** —
+  - **Type:** setup · **Status:**
+
+- [ ] **P0-T02** — Scaffold compiles: `cargo build` + `pnpm install` + `tsc --noEmit` + `vitest` green
+  - **Verifying test:** `pnpm verify` exits 0; `cargo build --workspace` exits 0
+  - **Acceptance:** the committed scaffold builds and the (empty/stub) suites pass under the installed toolchain.
+  - **Depends on:** P0-T01
+  - **Type:** setup · **Status:**
+
+- [ ] **P0-T03** — Precompile smoke: litesvm accepts a valid low-S P-256 signature
+  - **Verifying test:** `tests/gate/tests/phase0_precompile_smoke.rs::precompile_accepts_valid_low_s_signature` (**L**)
+  - **Acceptance:** a fixed-key P-256 signature over a message verifies via the secp256r1 precompile under litesvm (`precompiles` + `FeatureSet::all_enabled()`). _If this can't pass, STOP & open an issue — everything downstream depends on it._
+  - **Depends on:** P0-T02
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T04** — TS ES256 helper signs + self-verifies; S is low
+  - **Verifying test:** `packages/signer-mock/test/es256.spec.ts` (**T**)
+  - **Acceptance:** `@noble/curves` p256 helper produces a 64-byte low-S signature and a 33-byte compressed pubkey; self-verifies.
+  - **Depends on:** P0-T02
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T05** — TS↔Rust commitment parity (known-answer vectors)
+  - **Verifying test:** `packages/proof-core/test/commitment.spec.ts` (**T**) + a matching Rust unit test
+  - **Acceptance:** `base64url_nopad(SHA-256(domain‖pubkey‖action‖freshness‖expiry))` produces identical 43-char output in TS and Rust for shared KATs; charset-legal for the OID4VP nonce.
+  - **Depends on:** P0-T04
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T06** — Minimal program introspects the precompile ix via the Instructions sysvar
+  - **Verifying test:** `tests/gate/tests/phase0_introspect.rs` (**L**)
+  - **Acceptance:** a minimal `eudi-gate` instruction reads the sibling secp256r1 ix via `load_instruction_at_checked`, confirms `program_id` and parses the verified message bytes.
+  - **Depends on:** P0-T03
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T07** — Tampered signature must PROVABLY fail
+  - **Verifying test:** `tests/gate/tests/phase0_tamper.rs` (**L**)
+  - **Acceptance:** flipping one signature/message byte makes the precompile reject the tx (specific failure, not a panic).
+  - **Depends on:** P0-T03
+  - **Type:** must-fail · **Status:**
+
+- [ ] **P0-T08** — High-S (malleable) signature must PROVABLY fail
+  - **Verifying test:** `tests/gate/tests/phase0_high_s.rs` (**L**)
+  - **Acceptance:** a non-low-S signature is rejected by the precompile (SIMD-0075 enforces low-S).
+  - **Depends on:** P0-T03
+  - **Type:** must-fail · **Status:**
+
+- [ ] **P0-T09** — Mock signer passes the shared signer contract
+  - **Verifying test:** `packages/signer-mock/test/contract.spec.ts` (**T**) via `@eudi/signer-contract`
+  - **Acceptance:** `MockSigner` (hand-rolled ES256) satisfies the shared `runSignerContract` suite (both pubkey encodings consistent, digest == SHA256(raw), low-S, expiry future).
+  - **Depends on:** P0-T04, P0-T05
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T10** — E2E parity: mock → adapter → validator accepts; tampered rejected
+  - **Verifying test:** `e2e/test/phase0.e2e.spec.ts` (**E**)
+  - **Acceptance:** the Solana adapter builds the precompile ix from a mock envelope; a real `solana-test-validator` accepts the valid tx and rejects the tampered one — matching litesvm.
+  - **Depends on:** P0-T06, P0-T09
+  - **Type:** happy-path · **Status:**
+
+- [ ] **P0-T11** — Phase-0 acceptance gate
+  - **Verifying test:** `tests/gate/tests/phase0_*` + `packages/*` Phase-0 specs + `e2e/test/phase0.e2e.spec.ts` all green
+  - **Acceptance:** full Phase-0 suite green; tampered + high-S provably fail; reported to the user before Phase 1.
+  - **Depends on:** P0-T07, P0-T08, P0-T10
+  - **Type:** gate · **Status:**

@@ -1,0 +1,121 @@
+# Phase 2 — Harden the core (THE reusable artifact)
+
+<!-- VAULT-LINK: design note → "Build roadmap" / "Phase 2", "The concrete binding recipe", "The trust model". -->
+
+**Goal:** make every failure mode provably fail, add the persistent state (nonce PDA, trusted-issuer
+registry, off-chain-verified issuer attestation — Option A), and wire the full real flow (Credo holder
+↔ self-hosted verifier ↔ real credential from `issuer.eudiw.dev`). This is the public, Apache-2.0,
+reusable artifact.
+
+**Acceptance gate (P2-T20) = the design note's success benchmark:** a tx passes **IFF** all 7
+conditions hold, and provably **fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience,
+unknown-issuer (+ `sd_hash` mismatch, + the Phase-0 tamper/high-S re-run). Hitting this de-risks ~80%
+of every idea in the design note.
+
+> Each must-fail test asserts a **specific** `GateError` variant (see `programs/eudi-gate/src/error.rs`),
+> never "any failure". Layers: **L** litesvm · **T** vitest · **E** e2e vs validator + verifier container.
+
+## Positive build-out
+
+- [ ] **P2-T01** — Nonce PDA: derivation scheme defined + documented
+  - **Verifying test:** `tests/gate/tests/phase2_nonce_pda.rs` (**L**)
+  - **Acceptance:** the nonce PDA is derived deterministically from the nonce + program id; seeds documented in `docs/protocol/`.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T02** — Nonce PDA created + marked consumed atomically within the validating ix
+  - **Verifying test:** `tests/gate/tests/phase2_nonce_consume.rs` (**L**)
+  - **Acceptance:** a valid proof creates AND consumes the nonce PDA in one instruction (no TOCTOU gap).
+  - **Depends on:** P2-T01 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T03** — Expiry parsed from KB-JWT + enforced against the on-chain clock
+  - **Verifying test:** `tests/gate/tests/phase2_expiry_ok.rs` (**L**)
+  - **Acceptance:** a proof within `iat ≤ now < expiry` is accepted.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T04** — Audience (`aud`) parsed + compared to the configured verifier client_id
+  - **Verifying test:** `tests/gate/tests/phase2_aud_ok.rs` (**L**)
+  - **Acceptance:** a proof whose `aud` equals the verifier client_id is accepted.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T05** — `sd_hash` recomputed from disclosures + matched against the KB-JWT
+  - **Verifying test:** `tests/gate/tests/phase2_sdhash_ok.rs` (**L**)
+  - **Acceptance:** `sd_hash` equals the recomputed disclosure digest for the shown claims.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T06** — Trusted-issuer registry PDA: add / list / remove
+  - **Verifying test:** `tests/gate/tests/phase2_issuer_registry.rs` (**L**)
+  - **Acceptance:** the registry stores and looks up a trusted issuer key under admin authority.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T07** — Off-chain-verified issuer attestation PDA (Option A) asserted on-chain
+  - **Verifying test:** `tests/gate/tests/phase2_issuer_attestation.rs` (**L**)
+  - **Acceptance:** an attested-trusted issuer (issuer sig/revocation verified off-chain, bridged by a custom PDA) passes the on-chain registry check.
+  - **Depends on:** P2-T06 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T08** — Self-hosted verifier wired to the Credo holder (real protocol flow)
+  - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**)
+  - **Acceptance:** `POST /ui/presentations` with the freshness-folded nonce drives a full holder↔verifier presentation exchange against the `docker compose` verifier.
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T09** — Real credential from issuer.eudiw.dev flows through the full pipeline
+  - **Verifying test:** `e2e/test/phase2-real-credential.e2e.spec.ts` (**E**)
+  - **Acceptance:** a real PID/EHIC `dc+sd-jwt` credential passes the full holder→verifier→gate pipeline.
+  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
+
+- [ ] **P2-T10** — Full happy-path: all 7 conditions true ⇒ tx accepted (the IFF-positive)
+  - **Verifying test:** `tests/gate/tests/phase2_happy_full.rs` (**L**)
+  - **Acceptance:** with valid sig + matching commitment + bound signer + fresh nonce + valid window + correct aud + matching sd_hash + attested issuer, the gate accepts.
+  - **Depends on:** P2-T02, P2-T03, P2-T04, P2-T05, P2-T07 · **Type:** happy-path · **Status:**
+
+## Must-fail cases (the headline gate)
+
+- [ ] **P2-T11** — Replay of a consumed nonce must fail → `GateError::NonceConsumed`
+  - **Verifying test:** `tests/gate/tests/phase2_replay.rs` (**L**)
+  - **Acceptance:** 1st valid proof succeeds + consumes the nonce PDA; an identical 2nd proof reverts with the specific `NonceConsumed`.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T12** — Wrong signer must fail → `GateError::SignerMismatch`
+  - **Verifying test:** `tests/gate/tests/phase2_wrong_signer.rs` (**L**)
+  - **Acceptance:** a valid presentation submitted by a different Ed25519 signer reverts with `SignerMismatch`.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T13** — Stale nonce (re-derives wrong) must fail → `GateError::CommitmentMismatch`
+  - **Verifying test:** `tests/gate/tests/phase2_stale_nonce.rs` (**L**)
+  - **Acceptance:** altered freshness/action so the re-derived commitment ≠ signed nonce reverts with `CommitmentMismatch`.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T14** — Expired / not-yet-valid must fail → `GateError::Expired` / `NotYetValid`
+  - **Verifying test:** `tests/gate/tests/phase2_expired.rs` (**L**)
+  - **Acceptance:** warping the clock past `expiry` (and `now < iat`) reverts with the specific error.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T15** — Wrong audience must fail → `GateError::AudienceMismatch`
+  - **Verifying test:** `tests/gate/tests/phase2_wrong_audience.rs` (**L**)
+  - **Acceptance:** `aud` ≠ configured verifier reverts with `AudienceMismatch` (stops cross-verifier replay).
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T16** — Unknown issuer must fail → `GateError::UntrustedIssuer`
+  - **Verifying test:** `tests/gate/tests/phase2_unknown_issuer.rs` (**L**)
+  - **Acceptance:** a holder key with no `IssuerAttestation`/registry entry reverts with `UntrustedIssuer`.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T17** — `sd_hash` mismatch (claim-swap) must fail → `GateError::SdHashMismatch`
+  - **Verifying test:** `tests/gate/tests/phase2_wrong_sd_hash.rs` (**L**)
+  - **Acceptance:** disclosures tampered under a valid signature revert with `SdHashMismatch`.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T18** — Phase-0 tamper + high-S re-run under the full gate (parity)
+  - **Verifying test:** `tests/gate/tests/phase2_tamper_high_s_parity.rs` (**L**)
+  - **Acceptance:** tampered-sig and high-S still fail when run through the complete gate, not just the bare precompile.
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+
+- [ ] **P2-T19** — Full real-flow e2e + negatives parity on the validator
+  - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**)
+  - **Acceptance:** the real flow (Credo ↔ verifier ↔ issuer.eudiw.dev ↔ gate) passes on a real validator, and replay/expired negatives fail there too — matching litesvm.
+  - **Depends on:** P2-T09, P2-T11, P2-T14 · **Type:** must-fail/e2e · **Status:**
+
+- [ ] **P2-T20** — Phase-2 acceptance gate (= the success benchmark)
+  - **Verifying test:** all `tests/gate/tests/phase2_*` + `phase0` negatives + `phase2.e2e` green
+  - **Acceptance:** the IFF holds — positive passes AND all 8 negatives provably fail. Recorded verbatim in the Status note; reported to the user before Phase 3.
+  - **Depends on:** P2-T11, P2-T12, P2-T13, P2-T14, P2-T15, P2-T16, P2-T17, P2-T18, P2-T19
+  - **Type:** gate · **Status:**

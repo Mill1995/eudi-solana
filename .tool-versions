@@ -1,0 +1,9 @@
+# Pinned toolchain versions (asdf / mise compatible).
+# All verified as current stable at scaffold time (2026-06-20).
+# The on-chain matrix (Anchor 1.0 + Agave 4.0 + litesvm 0.13) is the latest stable
+# of each, but their MUTUAL compatibility is confirmed at first build (see plans/PROCESS.md).
+rust 1.95.0
+nodejs 22
+pnpm 11.5.2
+solana 4.0.3
+anchor 1.0.2

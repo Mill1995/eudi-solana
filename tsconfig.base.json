@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "types": ["node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    "paths": {
+      "@eudi/proof-core": ["./packages/proof-core/src/index.ts"],
+      "@eudi/proof-core/*": ["./packages/proof-core/src/*"],
+      "@eudi/signer-mock": ["./packages/signer-mock/src/index.ts"],
+      "@eudi/signer-credo": ["./packages/signer-credo/src/index.ts"],
+      "@eudi/signer-contract": ["./packages/signer-contract/src/index.ts"],
+      "@eudi/adapter-solana": ["./packages/adapter-solana/src/index.ts"],
+      "@eudi/adapter-contract": ["./packages/adapter-contract/src/index.ts"],
+      "@eudi/verifier-client": ["./packages/verifier-client/src/index.ts"],
+      "@eudi/agent": ["./packages/agent/src/index.ts"]
+    }
+  }
+}

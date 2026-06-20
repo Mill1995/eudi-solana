@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "e2e"
+
+# Pin the package store inside the repo so it works under restricted-write sandboxes
+# and keeps the toolchain hermetic. Mirrors .npmrc store-dir.

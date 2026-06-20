@@ -1,0 +1,27 @@
+[package]
+name = "gate-tests"
+description = "Rust litesvm acceptance-gate tests for the eudi-gate program (PRIMARY test layer)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Test-only crate: no library/binary, just integration tests under tests/.
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Empty: helpers live in src/lib.rs and use the dev-deps below via the test harness.
+
+[dev-dependencies]
+litesvm = { workspace = true, features = ["precompiles"] }
+agave-feature-set = { workspace = true }
+solana-keypair = { workspace = true }
+solana-signer = { workspace = true }
+solana-transaction = { workspace = true }
+solana-secp256r1-program = { workspace = true }
+p256 = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

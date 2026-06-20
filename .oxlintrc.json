@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "warn",
+    "perf": "warn"
+  },
+  "rules": {
+    "eslint/max-lines-per-function": ["error", { "max": 100, "skipBlankLines": true, "skipComments": true }],
+    "eslint/max-params": ["error", 5],
+    "eslint/complexity": ["error", 8],
+    "no-console": "error",
+    "unicorn/no-null": "off"
+  },
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/target/**", "**/.pnpm-store/**"]
+}

@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = ["programs/eudi-gate", "tests/gate"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["Yannick Müller"]
+repository = "https://github.com/yannick/eudi-solana"
+
+# Shared, version-pinned dependencies. Verified current stable at scaffold time
+# (2026-06-20). The Anchor 1.0.2 / litesvm 0.13 / Solana 4.0.0 matrix RESOLVES cleanly
+# (validated via `cargo generate-lockfile`; Cargo.lock committed) — anchor-lang rides
+# solana-program 3.0.0, coexisting with the litesvm-driven solana 4.0.0 runtime line.
+[workspace.dependencies]
+# litesvm 0.13.0 pins the Solana 4.0.0 line (via solana-bpf-loader-program 4.0.0 →
+# solana-svm-feature-set =4.0.0). The directly-used solana crates are aligned to that
+# exact line so the exact-pinned transitive feature-set crates unify. Validated by
+# `cargo generate-lockfile` at scaffold time.
+anchor-lang = "=1.0.2"
+anchor-spl = "=1.0.2"
+# Use the individual Solana library crates litesvm 0.13 is built against (the 3.x line),
+# NOT the solana-sdk 4.0.0 meta-crate — solana-sdk pulls solana-transaction 4.0.0, which
+# does not satisfy litesvm's `send_transaction(impl Into<VersionedTransaction>)` bound
+# (litesvm uses solana-transaction 3.1.0). Pinned to litesvm's resolved versions.
+solana-keypair = "=3.1.2"
+solana-signer = "=3.0.0"
+solana-transaction = "=3.1.0"
+solana-secp256r1-program = "=3.0.0"
+litesvm = "=0.13.0"
+agave-feature-set = "=4.0.0"
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
+thiserror = "=2.0.18"
+sha2 = "=0.10.9"
+
+# Lints applied across every workspace crate. Each crate opts in with
+# `[lints] workspace = true`. CI runs `clippy -- -D warnings`, so EVERY lint set to
+# `warn`/`deny` here is a HARD gate. The set is deliberately the one that Anchor's
+# proc-macro-generated code AND idiomatic test code both satisfy: `clippy::all` plus a
+# few hygiene denies. The stricter panic-prevention family (unwrap_used/panic/...) and
+# `pedantic`/`nursery` are NOT enforced workspace-wide because they raise false positives
+# on Anchor-generated code and test code. On-chain panic-avoidance is instead guaranteed
+# by typed errors (`GateError`) + the gate tests; tighten per-module in the program crate
+# in Phase 1 once real instruction code exists and clippy can be verified against it.
+[workspace.lints.rust]
+unsafe_code = "deny"
+# Anchor's macros expand to references to these cfgs (Solana BPF target + Anchor/entrypoint
+# features). Declaring them keeps `unexpected_cfgs` quiet so `-D warnings` stays green.
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(target_os, values("solana"))',
+    'cfg(feature, values("anchor-debug", "custom-heap", "custom-panic"))',
+] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

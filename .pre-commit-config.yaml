@@ -1,0 +1,76 @@
+# Git hooks managed by prek (https://github.com/j178/prek) — a fast, Rust-based,
+# drop-in replacement for pre-commit that reads this same file.
+#   prek install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
+#   prek run --all-files
+#
+# Fast checks run at commit time; slower/heavier checks (typecheck, clippy, deny,
+# tests) run at push time. The honesty gate (no-test-weakening) runs at commit-msg.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+fail_fast: false
+
+repos:
+  - repo: local
+    hooks:
+      # ---- fast, commit-time ----
+      # Hooks call the pnpm scripts so they can never drift from `pnpm verify`.
+      - id: oxfmt
+        name: oxfmt (format check)
+        entry: pnpm fmt
+        language: system
+        pass_filenames: false
+        types_or: [ts, tsx, javascript, jsx]
+        stages: [pre-commit]
+
+      - id: oxlint
+        name: oxlint
+        entry: pnpm lint
+        language: system
+        pass_filenames: false
+        types_or: [ts, tsx, javascript, jsx]
+        stages: [pre-commit]
+
+      - id: cargo-fmt
+        name: cargo fmt (check)
+        entry: cargo fmt --all --check
+        language: system
+        pass_filenames: false
+        types: [rust]
+        stages: [pre-commit]
+
+      # ---- the honesty gate (commit-msg) ----
+      - id: test-integrity
+        name: no-test-weakening guard
+        entry: bash scripts/check-test-integrity.sh
+        language: system
+        pass_filenames: false
+        stages: [commit-msg]
+
+      # ---- heavier, push-time ----
+      - id: tsc
+        name: tsc --noEmit
+        entry: pnpm typecheck
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: cargo-clippy
+        name: cargo clippy -D warnings
+        entry: cargo clippy --all-targets --all-features -- -D warnings
+        language: system
+        pass_filenames: false
+        types: [rust]
+        stages: [pre-push]
+
+      - id: cargo-deny
+        name: cargo deny check
+        entry: cargo deny check
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: vitest
+        name: vitest run
+        entry: pnpm test
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

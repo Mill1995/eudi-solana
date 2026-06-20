@@ -1,0 +1,33 @@
+{
+  "name": "eudi-solana",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Binding an EU Digital Identity (EUDI) Wallet to Solana on-chain actions via P-256 / SIMD-0075.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "fmt": "oxfmt --check \"packages/**/*.ts\" \"apps/**/*.ts\" \"e2e/**/*.ts\" \"*.ts\"",
+    "fmt:write": "oxfmt \"packages/**/*.ts\" \"apps/**/*.ts\" \"e2e/**/*.ts\" \"*.ts\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "rust:lint": "cargo clippy --all-targets --all-features -- -D warnings",
+    "rust:fmt": "cargo fmt --all --check",
+    "rust:test": "cargo test --workspace",
+    "rust:deny": "cargo deny check",
+    "verify": "pnpm fmt && pnpm lint && pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:deny",
+    "progress": "bash scripts/progress.sh"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.21",
+    "oxfmt": "0.55.0",
+    "oxlint": "1.70.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.9"
+  }
+}

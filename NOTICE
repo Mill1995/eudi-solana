@@ -1,0 +1,8 @@
+EUDI Wallet × Solana
+Copyright 2026 Yannick Müller
+
+This product includes software developed as a proof of concept binding an
+EU Digital Identity (EUDI) Wallet to Solana on-chain actions via the shared
+P-256 (secp256r1) curve and the SIMD-0075 precompile.
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).

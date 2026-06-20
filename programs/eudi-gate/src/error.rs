@@ -1,0 +1,40 @@
+//! Typed gate errors.
+//!
+//! Every negative-path test asserts a SPECIFIC variant from this enum (never "any
+//! failure"), so a guard can never be silently relaxed to "fails for some reason".
+//! Variants are introduced as the phases that need them land; they are declared here
+//! up front so the Phase-2 must-fail tests have a stable target to assert against.
+
+use anchor_lang::prelude::*;
+
+/// Errors returned by the gate when a bound presentation fails verification.
+#[error_code]
+pub enum GateError {
+    /// The bound `solana_pubkey` does not equal the transaction's Ed25519 signer.
+    #[msg("Bound Solana pubkey does not match the transaction signer")]
+    SignerMismatch,
+    /// The re-derived commitment does not equal the signed `nonce`.
+    #[msg("Re-derived commitment does not match the signed nonce")]
+    CommitmentMismatch,
+    /// The KB-JWT `aud` does not equal the configured verifier client_id.
+    #[msg("Audience does not match the configured verifier")]
+    AudienceMismatch,
+    /// The `sd_hash` does not match the disclosed claims.
+    #[msg("sd_hash does not match the disclosures")]
+    SdHashMismatch,
+    /// The nonce PDA has already been consumed (replay).
+    #[msg("Nonce already consumed")]
+    NonceConsumed,
+    /// The proof is expired (`now >= expiry`).
+    #[msg("Proof has expired")]
+    Expired,
+    /// The proof is not yet valid (`now < iat`).
+    #[msg("Proof is not yet valid")]
+    NotYetValid,
+    /// The holder key is not attested as rooted in a trusted issuer.
+    #[msg("Issuer is not trusted")]
+    UntrustedIssuer,
+    /// The expected secp256r1 precompile instruction was missing or malformed.
+    #[msg("Missing or malformed secp256r1 precompile instruction")]
+    PrecompileIntrospectionFailed,
+}
