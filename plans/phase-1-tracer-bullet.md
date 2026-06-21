@@ -65,11 +65,11 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P0-T06, P1-T04
   - **Type:** happy-path · **Status:** 2026-06-21 · 4a3d8e1
 
-- [ ] **P1-T06** — Bind the actual Ed25519 tx signer to the commitment
+- [x] **P1-T06** — Bind the actual Ed25519 tx signer to the commitment
   - **Verifying test:** `tests/gate/tests/phase1_signer_binding.rs` (**L**)
   - **Acceptance:** the bound `solana_pubkey` must equal the tx's actual Ed25519 signer; a valid presentation co-signed by that signer passes.
   - **Depends on:** P1-T05
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · 62f193f
 
 - [ ] **P1-T07** — Credo signer passes the SAME shared signer contract as the mock
   - **Verifying test:** `packages/signer-credo/test/contract.spec.ts` (**T**) via `@eudi/signer-contract`
