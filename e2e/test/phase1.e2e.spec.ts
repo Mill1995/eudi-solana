@@ -14,6 +14,7 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   sendAndConfirmTransaction,
+  SystemProgram,
   SYSVAR_INSTRUCTIONS_PUBKEY,
   Transaction,
   TransactionInstruction,
@@ -128,11 +129,20 @@ describe("Phase 1 e2e: a genuine KB-JWT gates a Solana action on a real validato
       compactSdJwtVc: fixture.compact,
       audience: AUDIENCE,
     }).produceProof(commitment);
+    // The one-time nonce PDA is seeded by the 32-byte commitment digest (the value `commitment`
+    // base64url-encodes); the gate creates + consumes it. Mirrors `eudi_gate::nonce::derive_nonce_pda`.
+    const commitmentDigest = Buffer.from(commitment, "base64url");
+    const [noncePda] = PublicKey.findProgramAddressSync(
+      [Buffer.from("nonce"), commitmentDigest],
+      programId,
+    );
     const gateIx = new TransactionInstruction({
       programId,
       keys: [
-        { pubkey: signer, isSigner: true, isWritable: false },
+        { pubkey: signer, isSigner: true, isWritable: true },
         { pubkey: SYSVAR_INSTRUCTIONS_PUBKEY, isSigner: false, isWritable: false },
+        { pubkey: noncePda, isSigner: false, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
       ],
       data: Buffer.from(
         buildVerifyBoundPresentationData({ solanaPubkey, actionTag, freshnessRandom, expiry }),

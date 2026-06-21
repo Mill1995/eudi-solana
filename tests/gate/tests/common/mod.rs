@@ -1,0 +1,121 @@
+//! Shared helpers for the `bpf-program` litesvm tests — those that load `eudi_gate.so` and submit
+//! the real two-instruction transaction `[secp256r1 verify, verify_bound_presentation]`.
+//!
+//! One canonical builder for that transaction means the growing set of Phase-2 program tests
+//! (P2-T00 invocation, P2-T02 nonce, and the later condition/​must-fail twins) cannot drift apart in
+//! how they shape accounts or encode the instruction. Each test uses a subset of these items, so a
+//! crate-level dead-code allow is applied (the standard `tests/common` idiom).
+#![allow(dead_code)]
+
+use anchor_lang::InstructionData as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use eudi_gate::commitment::commitment_digest;
+use gate_tests::{sign_low_s, test_pubkey};
+use solana_instruction::{AccountMeta, Instruction};
+use solana_pubkey::Pubkey;
+use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
+
+pub const ACTION_TAG: [u8; 32] = [0xA1u8; 32];
+pub const FRESHNESS: [u8; 32] = [0xF0u8; 32];
+pub const EXPIRY: u64 = 1_900_000_000;
+
+/// `GateError::SignerMismatch` is the FIRST `#[error_code]` variant, so Anchor offsets its custom
+/// code to 6000 (`ERROR_CODE_OFFSET`); the gate ix is index 1 (the precompile is index 0).
+pub const SIGNER_MISMATCH_CODE: u32 = 6000;
+pub const GATE_IX_INDEX: u8 = 1;
+
+/// `anchor build` writes the BPF artifact to the workspace `target/deploy/`.
+pub const GATE_SO_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../target/deploy/eudi_gate.so"
+);
+
+/// The System Program id (32 zero bytes), as the `solana_pubkey::Pubkey` the tx path uses.
+pub const SYSTEM_PROGRAM_ID: Pubkey = Pubkey::new_from_array([0u8; 32]);
+
+/// The gate program id from the program's own `declare_id!`, rebuilt as the unified
+/// `solana_pubkey::Pubkey` the litesvm tx path (and `add_program`) use.
+pub fn gate_program_id() -> Pubkey {
+    Pubkey::new_from_array(eudi_gate::ID.to_bytes())
+}
+
+/// The Instructions sysvar address as the same `solana_pubkey::Pubkey`.
+pub fn instructions_sysvar() -> Pubkey {
+    Pubkey::new_from_array(solana_instructions_sysvar::id().to_bytes())
+}
+
+/// The commitment digest for a presentation bound to `bound_pubkey` under the shared test
+/// action/freshness/expiry — the value the nonce PDA seeds on and the nonce string encodes.
+pub fn bound_commitment_digest(bound_pubkey: &Pubkey) -> [u8; 32] {
+    commitment_digest(&bound_pubkey.to_bytes(), &ACTION_TAG, &FRESHNESS, EXPIRY)
+}
+
+/// The one-time nonce PDA for a commitment digest, rebuilt as the tx-path `solana_pubkey::Pubkey`.
+pub fn nonce_pda(commitment_digest: &[u8; 32]) -> Pubkey {
+    Pubkey::new_from_array(
+        eudi_gate::nonce::derive_nonce_pda(commitment_digest)
+            .0
+            .to_bytes(),
+    )
+}
+
+/// Build a compact KB-JWT signing input (`base64url(header).base64url(payload)`) carrying `nonce`,
+/// shaped like what Credo emits (header `alg: ES256` / `typ: kb+jwt`) — identical to the phase-1
+/// litesvm tests, so the deployed handler sees exactly the message those host tests pinned.
+pub fn kb_jwt_signing_input(nonce: &str) -> Vec<u8> {
+    let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
+    let payload = [
+        r#"{"nonce":""#,
+        nonce,
+        r#"","aud":"https://verifier.eudi.example","#,
+        r#""iat":1700000000,"sd_hash":"sd_hash-checked-in-P2"}"#,
+    ]
+    .concat();
+    let mut signing_input = URL_SAFE_NO_PAD.encode(header).into_bytes();
+    signing_input.push(b'.');
+    signing_input.extend_from_slice(URL_SAFE_NO_PAD.encode(payload.as_bytes()).as_bytes());
+    signing_input
+}
+
+/// The real deployed transaction shape: the secp256r1 verify instruction (index 0, which the gate
+/// introspects) then `verify_bound_presentation` (index 1). The KB-JWT carries the commitment folded
+/// over `bound_pubkey`; the gate ix passes `bound_pubkey` as its `solana_pubkey` arg, names `signer`
+/// as the co-signer + rent payer, and carries the nonce PDA (derived from the bound commitment) and
+/// the System Program.
+///
+/// The gate ix DATA is built from the program's own `instruction::VerifyBoundPresentation` via
+/// `InstructionData::data()`, so the discriminator and arg order cannot drift from the handler.
+pub fn gate_instructions(
+    bound_pubkey: &Pubkey,
+    signer: &Pubkey,
+    program_id: &Pubkey,
+) -> [Instruction; 2] {
+    let solana_pubkey = bound_pubkey.to_bytes();
+    let digest = commitment_digest(&solana_pubkey, &ACTION_TAG, &FRESHNESS, EXPIRY);
+    let signing_input = kb_jwt_signing_input(&URL_SAFE_NO_PAD.encode(digest));
+    let signature = sign_low_s(&signing_input);
+    let holder_pubkey = test_pubkey();
+
+    let precompile_ix =
+        new_secp256r1_instruction_with_signature(&signing_input, &signature, &holder_pubkey);
+
+    let data = eudi_gate::instruction::VerifyBoundPresentation {
+        solana_pubkey,
+        action_tag: ACTION_TAG,
+        freshness_random: FRESHNESS,
+        expiry: EXPIRY,
+    }
+    .data();
+    let gate_ix = Instruction::new_with_bytes(
+        *program_id,
+        &data,
+        vec![
+            AccountMeta::new(*signer, true),
+            AccountMeta::new_readonly(instructions_sysvar(), false),
+            AccountMeta::new(nonce_pda(&digest), false),
+            AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+        ],
+    );
+    [precompile_ix, gate_ix]
+}

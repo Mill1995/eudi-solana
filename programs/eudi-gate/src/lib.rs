@@ -43,8 +43,9 @@ pub mod eudi_gate {
     /// actual Ed25519 signer. Fails with `GateError::CommitmentMismatch` or
     /// `GateError::SignerMismatch` respectively.
     ///
-    /// The nonce PDA / freshness storage and the validity window (condition 6), `aud`/`sd_hash`,
-    /// and issuer trust are Phase 2 — so the bound inputs are passed as arguments here.
+    /// The validity window (`iat ≤ now < expiry`), `aud`/`sd_hash`, and issuer trust are later
+    /// Phase-2 conditions — so the bound inputs are still passed as arguments here; the nonce PDA is
+    /// now created-and-consumed (condition 6's one-time use).
     pub fn verify_bound_presentation(
         ctx: Context<VerifyBoundPresentation>,
         solana_pubkey: [u8; 32],
@@ -62,6 +63,17 @@ pub mod eudi_gate {
             expiry,
         )?;
         binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
+
+        let digest =
+            commitment::commitment_digest(&solana_pubkey, &action_tag, &freshness_random, expiry);
+        nonce::consume_nonce(
+            &ctx.accounts.nonce,
+            &ctx.accounts.signer,
+            &ctx.accounts.system_program,
+            &digest,
+            ctx.bumps.nonce,
+            ctx.program_id,
+        )?;
         Ok(())
     }
 }
@@ -74,13 +86,34 @@ pub struct Health<'info> {
 }
 
 /// Accounts for [`eudi_gate::verify_bound_presentation`].
+///
+/// The `nonce` PDA's seed is the commitment digest re-derived from the instruction args, so its
+/// address is pinned to exactly this presentation's commitment; the handler then enforces one-time
+/// use. `signer` is `mut` because it funds the nonce account's rent.
 #[derive(Accounts)]
+#[instruction(solana_pubkey: [u8; 32], action_tag: [u8; 32], freshness_random: [u8; 32], expiry: u64)]
 pub struct VerifyBoundPresentation<'info> {
     /// The account authorizing this transaction. Its key must equal the bound `solana_pubkey`
-    /// (condition 3), so a presentation cannot be replayed under a different signer.
+    /// (condition 3), so a presentation cannot be replayed under a different signer; it also pays
+    /// the nonce account's rent.
+    #[account(mut)]
     pub signer: Signer<'info>,
     /// CHECK: the Instructions sysvar; its address is validated inside
     /// `load_instruction_at_checked` (rejects any other account). The precompile instruction is
     /// read at a program-controlled index (0), never a caller-supplied one.
     pub instructions: UncheckedAccount<'info>,
+    /// CHECK: the one-time nonce PDA. The `seeds`/`bump` constraint pins its address to
+    /// `[NONCE_SEED_PREFIX, commitment_digest(args)]`; `nonce::consume_nonce` then creates it (first
+    /// use) or reverts with `NonceConsumed` (replay). `mut` because the handler creates + writes it.
+    #[account(
+        mut,
+        seeds = [
+            crate::nonce::NONCE_SEED_PREFIX,
+            crate::commitment::commitment_digest(&solana_pubkey, &action_tag, &freshness_random, expiry).as_ref(),
+        ],
+        bump,
+    )]
+    pub nonce: UncheckedAccount<'info>,
+    /// The System Program, invoked to create the nonce account (signed by the PDA).
+    pub system_program: Program<'info, System>,
 }

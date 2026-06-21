@@ -65,5 +65,8 @@ nonce_pda, bump = find_program_address(
   the PDA as an account) and the on-chain `seeds` constraint derive the identical address. A replay
   re-derives the same PDA; creating it a second time fails — that is the one-time consumption.
 
-Canonical derivation: `eudi_gate::nonce::derive_nonce_pda` (creation + atomic consumption land in
-**P2-T02**; TS-side parity arrives with it).
+Canonical derivation: `eudi_gate::nonce::derive_nonce_pda`. Creation + atomic consumption (P2-T02):
+`eudi_gate::nonce::consume_nonce`, called by `verify_bound_presentation` after the precompile +
+commitment + signer checks — it requires the PDA still System-owned (else `NonceConsumed`), then
+creates the marker account signed by the PDA. TS-side parity: the e2e derives the same address via
+`PublicKey.findProgramAddressSync([Buffer.from("nonce"), commitmentDigest], programId)`.
