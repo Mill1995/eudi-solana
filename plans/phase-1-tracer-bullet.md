@@ -53,11 +53,11 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P1-T02
   - **Type:** happy-path · **Status:** 2026-06-21 · 358c88f
 
-- [ ] **P1-T04** — Holder emits a KB-JWT whose `nonce` carries the folded Solana commitment
+- [x] **P1-T04** — Holder emits a KB-JWT whose `nonce` carries the folded Solana commitment
   - **Verifying test:** `packages/signer-credo/test/nonce-carry.spec.ts` (**T**)
   - **Acceptance:** the KB-JWT `nonce` decodes to the expected commitment (from P0-T05) for given inputs.
   - **Depends on:** P1-T03
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · 13dbaee
 
 - [ ] **P1-T05** — `verify_bound_presentation`: re-derive commitment, assert == signed nonce
   - **Verifying test:** `tests/gate/tests/phase1_gate_happy.rs` (**L**)
