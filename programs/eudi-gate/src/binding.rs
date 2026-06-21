@@ -1,16 +1,17 @@
-//! Bind a precompile-verified KB-JWT to a Solana action (gate condition 2).
+//! Bind a precompile-verified KB-JWT to a Solana action (gate conditions 2 and 3).
 //!
 //! See docs/protocol/nonce-commitment.md: the commitment re-derived from the *claimed*
 //! `solana_pubkey` + `freshness_random` + `action_tag` + `expiry` must equal the `nonce` the
-//! holder signed inside the KB-JWT. The message the secp256r1 precompile verified is the JWS
+//! holder signed inside the KB-JWT (condition 2), and that `solana_pubkey` must be the tx's
+//! actual Ed25519 signer (condition 3). The message the secp256r1 precompile verified is the JWS
 //! signing input `base64url(header).base64url(payload)`; the payload is compact JSON carrying a
 //! direct `nonce` claim. The gate re-derives the commitment and confirms that exact nonce claim
 //! is present — no on-chain CBOR and no JSON parser (this is why SD-JWT VC was chosen over mdoc,
 //! whose nonce hides in a SessionTranscript CBOR).
 //!
-//! Signer binding (condition 3) is P1-T06; the nonce PDA / one-time freshness storage and the
-//! `iat ≤ now < expiry` window (condition 6) are Phase 2 — so the bound inputs arrive as
-//! instruction arguments here.
+//! The nonce PDA / one-time freshness storage and the `iat ≤ now < expiry` window (condition 6),
+//! `aud`, `sd_hash`, and issuer trust are Phase 2 — so the bound inputs arrive as instruction
+//! arguments here.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -39,6 +40,22 @@ pub fn assert_commitment_is_signed_nonce(
         Ok(())
     } else {
         Err(GateError::CommitmentMismatch)
+    }
+}
+
+/// Assert the commitment's bound `solana_pubkey` equals the transaction's actual Ed25519 signer
+/// (gate condition 3). Without this, a presentation validly bound to one account could be replayed
+/// under a different tx signer — so the gate requires the claimed `solana_pubkey` (which condition
+/// 2 folded into the commitment) to be the signer that actually authorizes this transaction.
+/// Returns [`GateError::SignerMismatch`] on a mismatch.
+pub fn assert_bound_signer(
+    solana_pubkey: &[u8; 32],
+    tx_signer: &[u8; 32],
+) -> core::result::Result<(), GateError> {
+    if solana_pubkey == tx_signer {
+        Ok(())
+    } else {
+        Err(GateError::SignerMismatch)
     }
 }
 

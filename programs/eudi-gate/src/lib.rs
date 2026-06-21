@@ -3,9 +3,9 @@
 //! Verifies that a P-256 (secp256r1) EUDI holder signature, carried by the SIMD-0075
 //! precompile, is bound to exactly one Solana account + action and is fresh, then gates
 //! an on-chain action on that proof. Precompile introspection and commitment re-derivation
-//! are in place; `verify_bound_presentation` enforces gate condition 2 (the re-derived
-//! commitment is the signed nonce). Signer binding, PDA state, and issuer trust are built
-//! test-first across the remaining Phase 1–2 tasks.
+//! are in place; `verify_bound_presentation` enforces gate conditions 2 (the re-derived
+//! commitment is the signed nonce) and 3 (the bound pubkey is the tx's Ed25519 signer). PDA
+//! state and issuer trust are built test-first across Phase 2.
 //!
 //! See the design reference: docs/design/EUDI-Wallet-and-Solana.md and plans/ROADMAP.md.
 
@@ -36,13 +36,14 @@ pub mod eudi_gate {
         Ok(())
     }
 
-    /// Phase-1 binding (gate condition 2): introspect the sibling secp256r1 precompile, re-derive
-    /// the commitment from the bound inputs, and require it to equal the `nonce` the holder signed
-    /// in the KB-JWT. Fails with `GateError::CommitmentMismatch` otherwise.
+    /// Phase-1 binding: introspect the sibling secp256r1 precompile and require that
+    /// (condition 2) the commitment re-derived from the bound inputs equals the `nonce` the holder
+    /// signed in the KB-JWT, and (condition 3) the bound `solana_pubkey` equals the transaction's
+    /// actual Ed25519 signer. Fails with `GateError::CommitmentMismatch` or
+    /// `GateError::SignerMismatch` respectively.
     ///
-    /// Binding the bound `solana_pubkey` to the tx's actual Ed25519 signer (condition 3) is
-    /// P1-T06; the nonce PDA / freshness storage and the validity window (condition 6) are
-    /// Phase 2 — so the bound inputs are passed as arguments here.
+    /// The nonce PDA / freshness storage and the validity window (condition 6), `aud`/`sd_hash`,
+    /// and issuer trust are Phase 2 — so the bound inputs are passed as arguments here.
     pub fn verify_bound_presentation(
         ctx: Context<VerifyBoundPresentation>,
         solana_pubkey: [u8; 32],
@@ -59,6 +60,7 @@ pub mod eudi_gate {
             &freshness_random,
             expiry,
         )?;
+        binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
         Ok(())
     }
 }
@@ -73,6 +75,9 @@ pub struct Health<'info> {
 /// Accounts for [`eudi_gate::verify_bound_presentation`].
 #[derive(Accounts)]
 pub struct VerifyBoundPresentation<'info> {
+    /// The account authorizing this transaction. Its key must equal the bound `solana_pubkey`
+    /// (condition 3), so a presentation cannot be replayed under a different signer.
+    pub signer: Signer<'info>,
     /// CHECK: the Instructions sysvar; its address is validated inside
     /// `load_instruction_at_checked` (rejects any other account). The precompile instruction is
     /// read at a program-controlled index (0), never a caller-supplied one.
