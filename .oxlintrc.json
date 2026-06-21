@@ -12,7 +12,8 @@
     "eslint/max-params": ["error", 5],
     "eslint/complexity": ["error", 8],
     "no-console": "error",
-    "unicorn/no-null": "off"
+    "unicorn/no-null": "off",
+    "import/no-unassigned-import": ["error", { "allow": ["**/register-askar", "@openwallet-foundation/askar-nodejs"] }]
   },
   "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/target/**", "**/.pnpm-store/**"]
 }

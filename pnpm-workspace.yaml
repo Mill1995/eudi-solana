@@ -2,12 +2,19 @@ packages:
   - "packages/*"
   - "apps/*"
   - "e2e"
-# @solana/web3.js (e2e) pulls ws's optional native speedups (bufferutil, utf-8-validate). We do
-# NOT run their build scripts (supply-chain policy); ws falls back to pure JS. Acknowledged here so
-# install does not error on the skipped builds.
-ignoredBuiltDependencies:
-  - bufferutil
-  - utf-8-validate
+
+# Dependency build scripts are blocked by default; pnpm requires each to be explicitly allowed.
+# Only @eudi/signer-credo's Askar binding genuinely needs to build: @openwallet-foundation/askar-nodejs
+# runs a postinstall that downloads a prebuilt aries-askar native library from github.com and loads it
+# via koffi (FFI) — there is no pure-JS fallback, so this fetch must run outside the restricted CC
+# sandbox. The rest (bufferutil/utf-8-validate from ws, cbor-extract from cbor-x) all ship a pure-JS
+# fallback, so we leave them unbuilt per the supply-chain policy.
+allowBuilds:
+  '@openwallet-foundation/askar-nodejs': true
+  koffi: true
+  bufferutil: false
+  cbor-extract: false
+  utf-8-validate: false
 
 # Pin the package store inside the repo so it works under restricted-write sandboxes
 # and keeps the toolchain hermetic. Mirrors .npmrc store-dir.

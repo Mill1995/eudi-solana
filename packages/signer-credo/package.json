@@ -6,5 +6,19 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@credo-ts/askar": "0.7.0",
+    "@credo-ts/core": "0.7.0",
+    "@credo-ts/node": "0.7.0",
+    "@eudi/proof-core": "workspace:*",
+    "@openwallet-foundation/askar-nodejs": "0.6.0",
+    "@openwallet-foundation/askar-shared": "0.6.0",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@eudi/signer-contract": "workspace:*",
+    "@noble/curves": "2.2.0",
+    "@noble/hashes": "2.2.0"
   }
 }
