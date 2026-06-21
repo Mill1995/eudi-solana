@@ -76,7 +76,9 @@ pub fn kb_jwt_signing_input(nonce: &str) -> Vec<u8> {
     let payload = [
         r#"{"nonce":""#,
         nonce,
-        r#"","aud":"https://verifier.eudi.example","iat":"#,
+        r#"","aud":""#,
+        eudi_gate::binding::VERIFIER_CLIENT_ID,
+        r#"","iat":"#,
         &iat,
         r#","sd_hash":"sd_hash-checked-in-P2"}"#,
     ]

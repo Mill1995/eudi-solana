@@ -43,9 +43,10 @@ pub mod eudi_gate {
     /// actual Ed25519 signer. Fails with `GateError::CommitmentMismatch` or
     /// `GateError::SignerMismatch` respectively.
     ///
-    /// `aud`/`sd_hash` and issuer trust are later Phase-2 conditions — so those bound inputs are
-    /// still passed as arguments here. Condition 6 is now enforced: the `iat ≤ now < expiry` window
-    /// (against the on-chain clock) and the one-time nonce PDA (created-and-consumed).
+    /// `sd_hash` (condition 5) and issuer trust (condition 7) are later Phase-2 conditions. Now
+    /// enforced: the commitment binding (2), signer binding (3), the `aud` audience (4, against the
+    /// configured `VERIFIER_CLIENT_ID`), and condition 6 — the `iat ≤ now < expiry` window (against
+    /// the on-chain clock) and the one-time nonce PDA (created-and-consumed).
     pub fn verify_bound_presentation(
         ctx: Context<VerifyBoundPresentation>,
         solana_pubkey: [u8; 32],
@@ -63,6 +64,7 @@ pub mod eudi_gate {
             expiry,
         )?;
         binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
+        binding::assert_audience(&verified, binding::VERIFIER_CLIENT_ID)?;
         binding::assert_within_validity_window(&verified, expiry, Clock::get()?.unix_timestamp)?;
 
         let digest =

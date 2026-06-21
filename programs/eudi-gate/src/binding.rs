@@ -9,16 +9,23 @@
 //! is present — no on-chain CBOR and no JSON parser (this is why SD-JWT VC was chosen over mdoc,
 //! whose nonce hides in a SessionTranscript CBOR).
 //!
-//! The `iat ≤ now < expiry` validity window (condition 6's time bound) is also checked from the
-//! verified KB-JWT here ([`assert_within_validity_window`]); the nonce PDA (condition 6's one-time
-//! use) lives in `crate::nonce`, and `aud`, `sd_hash`, and issuer trust arrive in later Phase-2
-//! tasks — so the remaining bound inputs still arrive as instruction arguments.
+//! The `iat ≤ now < expiry` validity window (condition 6's time bound) and the `aud` audience
+//! (condition 4) are also checked from the verified KB-JWT here ([`assert_within_validity_window`],
+//! [`assert_audience`]); the nonce PDA (condition 6's one-time use) lives in `crate::nonce`, and
+//! `sd_hash` + issuer trust arrive in later Phase-2 tasks.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 
 use crate::commitment::derive_commitment;
 use crate::error::GateError;
+
+/// The verifier's OpenID4VP `client_id` this gate accepts presentations for (gate condition 4).
+/// A presentation's KB-JWT `aud` must equal this, so a proof made for one verifier cannot be
+/// replayed at another. Compile-time config for the PoC's single self-hosted verifier; an admin-set
+/// config/registry PDA (cf. P2-T06/T07) would later make it deployment-configurable. The bpf gate
+/// tests' KB-JWTs source their `aud` from this constant, so the two cannot drift.
+pub const VERIFIER_CLIENT_ID: &str = "https://verifier.eudi.example";
 
 /// Assert the KB-JWT the precompile verified carries, as its `nonce`, the commitment re-derived
 /// from the bound inputs.
@@ -37,10 +44,28 @@ pub fn assert_commitment_is_signed_nonce(
     let commitment = derive_commitment(solana_pubkey, action_tag, freshness_random, expiry);
     let payload_json =
         decode_kb_jwt_payload(verified_message).ok_or(GateError::CommitmentMismatch)?;
-    if contains_nonce_claim(&payload_json, &commitment) {
+    if contains_string_claim(&payload_json, "nonce", &commitment) {
         Ok(())
     } else {
         Err(GateError::CommitmentMismatch)
+    }
+}
+
+/// Assert the KB-JWT the precompile verified is addressed to THIS verifier (gate condition 4): its
+/// `aud` claim equals `expected_aud` (the configured [`VERIFIER_CLIENT_ID`]). Returns
+/// [`GateError::AudienceMismatch`] otherwise — including a malformed payload, which fails closed.
+/// The match is exact (the claim's closing quote is pinned), so an audience that merely starts with
+/// `expected_aud` does not pass.
+pub fn assert_audience(
+    verified_message: &[u8],
+    expected_aud: &str,
+) -> core::result::Result<(), GateError> {
+    let payload_json =
+        decode_kb_jwt_payload(verified_message).ok_or(GateError::AudienceMismatch)?;
+    if contains_string_claim(&payload_json, "aud", expected_aud) {
+        Ok(())
+    } else {
+        Err(GateError::AudienceMismatch)
     }
 }
 
@@ -112,16 +137,18 @@ fn decode_kb_jwt_payload(signing_input: &[u8]) -> Option<Vec<u8>> {
     URL_SAFE_NO_PAD.decode(payload_b64).ok()
 }
 
-/// True iff `payload_json` carries the exact compact claim `"nonce":"<commitment>"`. The leading
-/// quote pins the key, so a longer key ending in `nonce` cannot match. `payload_json` is the
-/// payload of the KB-JWT the precompile verified (i.e. holder-signed), and the commitment is a
-/// 43-char SHA-256 digest the gate re-derives — so the matched value is the holder's own signed
-/// nonce, and a coincidental occurrence elsewhere is not a concern. Phase 2 may revisit this with
-/// a parser once `aud`/`sd_hash` claim extraction lands.
-fn contains_nonce_claim(payload_json: &[u8], commitment: &str) -> bool {
-    let mut needle = Vec::with_capacity(commitment.len() + 10);
-    needle.extend_from_slice(b"\"nonce\":\"");
-    needle.extend_from_slice(commitment.as_bytes());
+/// True iff `payload_json` carries the exact compact string claim `"<key>":"<value>"`. The
+/// surrounding quotes pin BOTH the key (a longer key ending in `key` cannot match) and the full
+/// value (a longer value starting with `value` cannot match). `payload_json` is the holder-signed
+/// KB-JWT payload; the matched values (the re-derived nonce, the configured audience) are exact
+/// strings, so a coincidental occurrence elsewhere is not a concern. Compact JSON (no whitespace
+/// around `:`) lets this stay a substring check rather than a full JSON parser.
+fn contains_string_claim(payload_json: &[u8], key: &str, value: &str) -> bool {
+    let mut needle = Vec::with_capacity(key.len() + value.len() + 5);
+    needle.push(b'"');
+    needle.extend_from_slice(key.as_bytes());
+    needle.extend_from_slice(b"\":\"");
+    needle.extend_from_slice(value.as_bytes());
     needle.push(b'"');
     payload_json
         .windows(needle.len())
