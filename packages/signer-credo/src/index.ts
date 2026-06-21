@@ -6,3 +6,5 @@ export { createCredoHolder } from "./credo-holder";
 export type { CredoHolder } from "./credo-holder";
 export { extractKbJwt } from "./kb-jwt";
 export type { KbJwt, KbJwtHeader, KbJwtPayload } from "./kb-jwt";
+export { presentOverChallenge } from "./present";
+export type { PresentOverChallengeOptions } from "./present";
