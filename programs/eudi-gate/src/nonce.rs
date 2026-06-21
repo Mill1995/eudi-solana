@@ -45,20 +45,21 @@ pub fn derive_nonce_pda(commitment_digest: &[u8; 32]) -> (Pubkey, u8) {
 
 /// Create-and-consume the nonce PDA atomically, or reject a replay.
 ///
-/// `nonce`'s address is already pinned to `[NONCE_SEED_PREFIX, commitment_digest]` by the caller's
-/// `seeds` constraint; here we enforce one-time use. A still-unspent nonce is a non-existent account
-/// (owned by the System Program); a spent one is owned by THIS program. So: require system-owned —
-/// otherwise the nonce was already consumed — then create the marker account, signed by the PDA, and
-/// write its discriminator + bump.
+/// Self-contained address validation (the account is a plain unchecked account, since the seed is a
+/// SHA-256 of the instruction args — not an IDL-encodable seed expression): re-derive the canonical
+/// PDA from `commitment_digest` and require `nonce` to be it (`NoncePdaMismatch`). Then enforce
+/// one-time use — a still-unspent nonce is a non-existent account (owned by the System Program), a
+/// spent one is owned by THIS program, so require system-owned (else `NonceConsumed`) — and create
+/// the marker account signed by the PDA, writing its discriminator + bump.
 pub fn consume_nonce<'info>(
     nonce: &UncheckedAccount<'info>,
     payer: &Signer<'info>,
     system_program: &Program<'info, System>,
     commitment_digest: &[u8; 32],
-    bump: u8,
-    program_id: &Pubkey,
 ) -> Result<()> {
+    let (expected_pda, bump) = derive_nonce_pda(commitment_digest);
     let nonce_info = nonce.to_account_info();
+    require_keys_eq!(nonce_info.key(), expected_pda, GateError::NoncePdaMismatch);
     require_keys_eq!(
         *nonce_info.owner,
         system_program.key(),
@@ -79,7 +80,7 @@ pub fn consume_nonce<'info>(
         ),
         lamports,
         NonceState::SIZE as u64,
-        program_id,
+        &crate::ID,
     )?;
 
     let discriminator = NonceState::DISCRIMINATOR;

@@ -71,8 +71,6 @@ pub mod eudi_gate {
             &ctx.accounts.signer,
             &ctx.accounts.system_program,
             &digest,
-            ctx.bumps.nonce,
-            ctx.program_id,
         )?;
         Ok(())
     }
@@ -87,11 +85,11 @@ pub struct Health<'info> {
 
 /// Accounts for [`eudi_gate::verify_bound_presentation`].
 ///
-/// The `nonce` PDA's seed is the commitment digest re-derived from the instruction args, so its
-/// address is pinned to exactly this presentation's commitment; the handler then enforces one-time
-/// use. `signer` is `mut` because it funds the nonce account's rent.
+/// The nonce PDA's address depends on the commitment digest, which is a SHA-256 of the instruction
+/// args — not an expression Anchor can encode into the IDL's seed inference. So the address is
+/// re-derived and validated inside `nonce::consume_nonce` (a plain unchecked account here) rather
+/// than via a `seeds` constraint. `signer` is `mut` because it funds the nonce account's rent.
 #[derive(Accounts)]
-#[instruction(solana_pubkey: [u8; 32], action_tag: [u8; 32], freshness_random: [u8; 32], expiry: u64)]
 pub struct VerifyBoundPresentation<'info> {
     /// The account authorizing this transaction. Its key must equal the bound `solana_pubkey`
     /// (condition 3), so a presentation cannot be replayed under a different signer; it also pays
@@ -102,17 +100,11 @@ pub struct VerifyBoundPresentation<'info> {
     /// `load_instruction_at_checked` (rejects any other account). The precompile instruction is
     /// read at a program-controlled index (0), never a caller-supplied one.
     pub instructions: UncheckedAccount<'info>,
-    /// CHECK: the one-time nonce PDA. The `seeds`/`bump` constraint pins its address to
-    /// `[NONCE_SEED_PREFIX, commitment_digest(args)]`; `nonce::consume_nonce` then creates it (first
-    /// use) or reverts with `NonceConsumed` (replay). `mut` because the handler creates + writes it.
-    #[account(
-        mut,
-        seeds = [
-            crate::nonce::NONCE_SEED_PREFIX,
-            crate::commitment::commitment_digest(&solana_pubkey, &action_tag, &freshness_random, expiry).as_ref(),
-        ],
-        bump,
-    )]
+    /// CHECK: the one-time nonce PDA. `nonce::consume_nonce` re-derives its canonical address from
+    /// the commitment digest and requires this account to match (`NoncePdaMismatch`), then creates
+    /// it (first use) or reverts with `NonceConsumed` (replay). `mut` — the handler creates + writes
+    /// it.
+    #[account(mut)]
     pub nonce: UncheckedAccount<'info>,
     /// The System Program, invoked to create the nonce account (signed by the PDA).
     pub system_program: Program<'info, System>,
