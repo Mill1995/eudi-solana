@@ -1,1 +1,8 @@
-export const PACKAGE = "@eudi/signer-credo";
+// Register the native Askar backend before @credo-ts/askar is evaluated by the re-exports below
+// (see register-askar.ts) — this side-effect import MUST stay first.
+import "./register-askar";
+
+export { createCredoHolder } from "./credo-holder";
+export type { CredoHolder } from "./credo-holder";
+export { extractKbJwt } from "./kb-jwt";
+export type { KbJwt, KbJwtHeader, KbJwtPayload } from "./kb-jwt";
