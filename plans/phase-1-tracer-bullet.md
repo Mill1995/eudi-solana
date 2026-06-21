@@ -59,11 +59,11 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P1-T03
   - **Type:** happy-path · **Status:** 2026-06-21 · 13dbaee
 
-- [ ] **P1-T05** — `verify_bound_presentation`: re-derive commitment, assert == signed nonce
+- [x] **P1-T05** — `verify_bound_presentation`: re-derive commitment, assert == signed nonce
   - **Verifying test:** `tests/gate/tests/phase1_gate_happy.rs` (**L**)
   - **Acceptance:** tx = [secp256r1 verify ix, verify_bound_presentation ix]; the gate introspects the precompile, re-derives the commitment from the claimed pubkey + stored freshness + action + expiry, and asserts equality with the signed nonce.
   - **Depends on:** P0-T06, P1-T04
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · 4a3d8e1
 
 - [ ] **P1-T06** — Bind the actual Ed25519 tx signer to the commitment
   - **Verifying test:** `tests/gate/tests/phase1_signer_binding.rs` (**L**)
