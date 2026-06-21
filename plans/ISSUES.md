@@ -9,7 +9,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0003 · P2-T09 · Credo holder rejects the EUDI test issuer (cert SAN ≠ iss)
-- **Status:** AWAITING USER REVIEW
+- **Status:** DEFERRED → P2-T09 (user decision 2026-06-21)
 - **Opened:** 2026-06-21
 - **Blocks:** P2-T09 (automated real `issuer.eudiw.dev` OpenID4VCI receive flow). Does **not** block
   P1-T03 — the offline fixture was captured via the workaround below.
@@ -37,7 +37,12 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
      `backend.issuer.eudiw.dev` as a SAN, or `iss` should be `issuer.eudiw.dev`); track until fixed.
 - **Recommendation:** Option 2 for P2-T09 (matches Option-A), with Option 4 in parallel (report
   upstream). Re-confirm against the live issuer when P2-T09 starts — it may have changed.
-- **Decision:** _(user fills in)_
+- **Decision:** **Deferred to P2-T09** (2026-06-21). Phase 1 was unaffected (it runs on the offline
+  fixture). When P2-T09 starts: (1) **re-confirm** the live `issuer.eudiw.dev` SAN/`iss` behavior
+  first — it may already be fixed; (2) if still mismatched, take **Option 2** (receive via the
+  credential endpoint without in-wallet verify, then verify the issuer off-chain against the eIDAS
+  Trusted List — Option-A) **+ Option 4** (report the SAN/`iss` inconsistency upstream) in parallel.
+  Linked from P2-T09 in [`phase-2-harden-core.md`](phase-2-harden-core.md) so it is not missed.
 
 ---
 

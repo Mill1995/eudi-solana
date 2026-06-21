@@ -60,6 +60,7 @@ of every idea in the design note.
 - [ ] **P2-T09** — Real credential from issuer.eudiw.dev flows through the full pipeline
   - **Verifying test:** `e2e/test/phase2-real-credential.e2e.spec.ts` (**E**)
   - **Acceptance:** a real PID/EHIC `dc+sd-jwt` credential passes the full holder→verifier→gate pipeline.
+  - **⚠ Blocked by [ISSUE-0003](ISSUES.md):** Credo 0.7 rejects the EUDI test issuer (cert SAN ≠ `iss`). Before coding, **re-test the live issuer** (may be fixed); if not, receive without in-wallet verify + verify the issuer off-chain (Option-A), and report the SAN/`iss` mismatch upstream. Deferred here from Phase 1 by user decision (2026-06-21).
   - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
 - [ ] **P2-T10** — Full happy-path: all 7 conditions true ⇒ tx accepted (the IFF-positive)
