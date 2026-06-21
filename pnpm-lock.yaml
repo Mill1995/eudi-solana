@@ -87,6 +87,12 @@ importers:
       '@eudi/proof-core':
         specifier: workspace:*
         version: link:../proof-core
+      '@noble/curves':
+        specifier: 2.2.0
+        version: 2.2.0
+      '@noble/hashes':
+        specifier: 2.2.0
+        version: 2.2.0
       '@openwallet-foundation/askar-nodejs':
         specifier: 0.6.0
         version: 0.6.0
@@ -103,12 +109,6 @@ importers:
       '@eudi/signer-contract':
         specifier: workspace:*
         version: link:../signer-contract
-      '@noble/curves':
-        specifier: 2.2.0
-        version: 2.2.0
-      '@noble/hashes':
-        specifier: 2.2.0
-        version: 2.2.0
       tsx:
         specifier: 4.22.4
         version: 4.22.4

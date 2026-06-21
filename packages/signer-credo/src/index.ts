@@ -8,3 +8,5 @@ export { extractKbJwt } from "./kb-jwt";
 export type { KbJwt, KbJwtHeader, KbJwtPayload } from "./kb-jwt";
 export { presentOverChallenge } from "./present";
 export type { PresentOverChallengeOptions } from "./present";
+export { CredoSigner, normalizeLowS } from "./credo-signer";
+export type { CredoSignerOptions } from "./credo-signer";
