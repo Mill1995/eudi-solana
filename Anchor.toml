@@ -1,8 +1,3 @@
-# Anchor workspace configuration.
-# Versions verified current stable at scaffold time (2026-06-20). The mutual
-# compatibility of Anchor 1.0 + Agave/Solana 4.0 is validated at first build; if it
-# fails, that is a P0 issue (see plans/PROCESS.md "Toolchain matrix"), not a silent
-# downgrade. Known-good fallback constellation: Anchor 0.31.1 + Solana 2.1.x.
 [toolchain]
 anchor_version = "1.0.2"
 solana_version = "4.0.3"
@@ -12,19 +7,13 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-# PLACEHOLDER program id. Run `anchor keys sync` after the first `anchor build`
-# to replace this with the real keypair-derived id (target/deploy/eudi_gate-keypair.json),
-# which is also written into programs/eudi-gate/src/lib.rs `declare_id!`.
-eudi_gate = "11111111111111111111111111111111"
-
-[registry]
-url = "https://api.apr.dev"
+eudi_gate = "2JSsvSRzKJG2t6aW5rjd2fjYZfkiCRtrYKiYsi98CsKS"
 
 [provider]
-cluster = "Localnet"
+cluster = "localnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
-# The PRIMARY acceptance gate is the Rust litesvm suite (fast, in-process, runs the
-# secp256r1 precompile). `anchor test` defers to it for parity with CI.
 test = "cargo test --workspace"
+
+[hooks]

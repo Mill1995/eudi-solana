@@ -21,9 +21,9 @@ pub mod commitment;
 pub mod error;
 pub mod introspection;
 
-// PLACEHOLDER id — replaced by `anchor keys sync` after the first build (also updated in
-// Anchor.toml). The 32-zero placeholder is intentional and obvious.
-declare_id!("11111111111111111111111111111111");
+// Program id derived from the eudi-gate keypair (target/deploy/eudi_gate-keypair.json), written
+// here and into Anchor.toml by `anchor keys sync` on the first build (P1-T08).
+declare_id!("2JSsvSRzKJG2t6aW5rjd2fjYZfkiCRtrYKiYsi98CsKS");
 
 /// Program entrypoints.
 #[program]
