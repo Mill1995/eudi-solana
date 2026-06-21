@@ -26,10 +26,10 @@ of every idea in the design note.
 
 ## Positive build-out
 
-- [ ] **P2-T01** — Nonce PDA: derivation scheme defined + documented
+- [x] **P2-T01** — Nonce PDA: derivation scheme defined + documented
   - **Verifying test:** `tests/gate/tests/phase2_nonce_pda.rs` (**L**)
   - **Acceptance:** the nonce PDA is derived deterministically from the nonce + program id; seeds documented in `docs/protocol/`.
-  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:** ✅ 2026-06-21 · `747c56c` — `eudi_gate::nonce::derive_nonce_pda` = `find_program_address([b"nonce", commitment_digest_32], eudi_gate::ID)`. Seed is the 32-byte commitment digest the OpenID4VP nonce base64url-encodes (43-char string >32 B can't be a seed; the gate already re-derives the digest on-chain), exposed via the new `commitment::commitment_digest` (`derive_commitment` now base64-encodes it — behavior unchanged, KAT still green). Test pins: digest base64 == KAT nonce (bound to the signed nonce), determinism, equality with the documented `[prefix, digest]`/program-id scheme, and distinct nonces ⇒ distinct PDAs. Pure host test (default `cargo test --workspace`). Seeds documented in `docs/protocol/nonce-commitment.md`. Rust gate GREEN: fmt + clippy `-D warnings` (`--all-features`) + deny + `cargo test --workspace` (and `--features bpf-program` unaffected). Creation + atomic consumption + TS parity → P2-T02.
 
 - [ ] **P2-T02** — Nonce PDA created + marked consumed atomically within the validating ix
   - **Verifying test:** `tests/gate/tests/phase2_nonce_consume.rs` (**L**)
