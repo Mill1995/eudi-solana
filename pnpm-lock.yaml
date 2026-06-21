@@ -31,6 +31,12 @@ importers:
       '@eudi/adapter-solana':
         specifier: workspace:*
         version: link:../packages/adapter-solana
+      '@eudi/proof-core':
+        specifier: workspace:*
+        version: link:../packages/proof-core
+      '@eudi/signer-credo':
+        specifier: workspace:*
+        version: link:../packages/signer-credo
       '@eudi/signer-mock':
         specifier: workspace:*
         version: link:../packages/signer-mock

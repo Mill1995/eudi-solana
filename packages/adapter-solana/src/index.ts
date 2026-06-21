@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { ChainAdapter, ProofEnvelope, TxArtifact } from "@eudi/proof-core";
 
 /**
@@ -76,4 +78,66 @@ export class SolanaAdapter implements ChainAdapter {
   bind(envelope: ProofEnvelope): Promise<TxArtifact> {
     return Promise.resolve({ chain: "solana", payload: buildSecp256r1InstructionData(envelope) });
   }
+}
+
+/** Required byte length of each fixed-width binding field (matches `@eudi/proof-core`). */
+const FIELD_BYTES = 32;
+/** Anchor instruction discriminator length (first 8 bytes of `sha256("global:<name>")`). */
+const DISCRIMINATOR_BYTES = 8;
+/** The gate instruction whose discriminator + args this encodes. */
+const VERIFY_BOUND_PRESENTATION = "verify_bound_presentation";
+
+/** The bound inputs the gate re-derives the commitment from and binds to the tx signer. */
+export interface BoundPresentationArgs {
+  /** The agent's Ed25519 account pubkey (raw 32 bytes) that must co-sign the tx. */
+  readonly solanaPubkey: Uint8Array;
+  /** Identifies the gated on-chain action (32 bytes). */
+  readonly actionTag: Uint8Array;
+  /** Per-request freshness value folded into the commitment (32 bytes). */
+  readonly freshnessRandom: Uint8Array;
+  /** Unix-seconds validity bound (encoded as a Borsh `u64`, little-endian). */
+  readonly expiry: number;
+}
+
+/** Anchor's instruction discriminator: the first 8 bytes of `sha256("global:<name>")`. */
+function anchorDiscriminator(instruction: string): Uint8Array {
+  const digest = createHash("sha256").update(`global:${instruction}`).digest();
+  return Uint8Array.prototype.slice.call(digest, 0, DISCRIMINATOR_BYTES);
+}
+
+function requireFixed(name: string, bytes: Uint8Array): void {
+  if (bytes.length !== FIELD_BYTES) {
+    throw new RangeError(`${name} must be ${FIELD_BYTES} bytes, got ${bytes.length}`);
+  }
+}
+
+/**
+ * Build the Anchor instruction data for the gate's `verify_bound_presentation` instruction:
+ * the 8-byte discriminator followed by the Borsh-encoded args (three fixed 32-byte arrays then a
+ * little-endian `u64` expiry). Pair it with the gate program id and the accounts
+ * `[signer (Signer), Instructions sysvar]` to form the second instruction of the gate transaction
+ * (the secp256r1 precompile instruction is first, at the program-controlled index 0).
+ *
+ * @param args - the bound inputs; `solanaPubkey`/`actionTag`/`freshnessRandom` are each 32 bytes.
+ * @returns the 112-byte instruction data (8 discriminator + 32·3 arrays + 8 expiry).
+ */
+export function buildVerifyBoundPresentationData(args: BoundPresentationArgs): Uint8Array {
+  requireFixed("solanaPubkey", args.solanaPubkey);
+  requireFixed("actionTag", args.actionTag);
+  requireFixed("freshnessRandom", args.freshnessRandom);
+  if (!Number.isInteger(args.expiry) || args.expiry < 0) {
+    throw new RangeError(`expiry must be a non-negative integer, got ${args.expiry}`);
+  }
+
+  const data = new Uint8Array(DISCRIMINATOR_BYTES + FIELD_BYTES * 3 + 8);
+  data.set(anchorDiscriminator(VERIFY_BOUND_PRESENTATION), 0);
+  data.set(args.solanaPubkey, DISCRIMINATOR_BYTES);
+  data.set(args.actionTag, DISCRIMINATOR_BYTES + FIELD_BYTES);
+  data.set(args.freshnessRandom, DISCRIMINATOR_BYTES + FIELD_BYTES * 2);
+  new DataView(data.buffer).setBigUint64(
+    DISCRIMINATOR_BYTES + FIELD_BYTES * 3,
+    BigInt(args.expiry),
+    true,
+  );
+  return data;
 }
