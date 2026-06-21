@@ -77,9 +77,10 @@ irreducibly off-chain.
 **Ports & adapters (the swap seam).** `packages/proof-core` holds chain-agnostic types/ports only
 (`ProofEnvelope`, `ProofSigner`, `ChainAdapter`) — zero chain/crypto deps. `ProofEnvelope` carries BOTH
 pubkey encodings (33-byte compressed for Solana, 64-byte uncompressed for EVM) and BOTH raw message +
-SHA-256 digest, so the same proof binds on either chain. Every signer (mock → Credo → phone) and adapter
-(Solana → EVM) is held to a shared contract suite (`@eudi/signer-contract`, `@eudi/adapter-contract`),
-so swapping is a config change, not a test rewrite (`docs/protocol/proof-envelope.md`).
+SHA-256 digest, so the same proof binds on either chain. Every signer (mock → Credo → phone) is held to
+a shared contract suite (`@eudi/signer-contract`), so swapping a holder is a config change, not a test
+rewrite; the parallel `@eudi/adapter-contract` for chains (Solana → EVM) is a scaffold that gains its
+suite when the EVM adapter lands (Phase 4) (`docs/protocol/proof-envelope.md`).
 
 **Test layers.** Rust **litesvm** (`tests/gate/tests/*.rs`) is the PRIMARY gate — it runs the real
 secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::all_enabled()`); all 7
@@ -91,7 +92,8 @@ real-validator parity. TS **unit/contract** tests cover off-chain logic.
   → `tests/gate/tests/phaseN_*.rs` (litesvm), asserting a SPECIFIC error for negatives.
 - New holder (e.g. a real wallet) → a `packages/signer-*` package implementing `ProofSigner`; prove it
   by running `@eudi/signer-contract` unchanged — never edit the suite to fit a signer.
-- New chain → a `packages/adapter-*` implementing `ChainAdapter`, validated by `@eudi/adapter-contract`.
+- New chain → a `packages/adapter-*` implementing `ChainAdapter`, validated by `@eudi/adapter-contract`
+  (build its `describeAdapter` suite with the first non-Solana adapter — it is a scaffold until then).
 - Shared types/ports → `packages/proof-core` ONLY (keep it free of chain/crypto deps).
 - One real-runtime check per phase → `e2e/` (vs solana-test-validator); everything else stays litesvm/vitest.
 

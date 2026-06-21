@@ -40,7 +40,10 @@ envelope binds on Solana today and on an EVM L2 later without re-signing. See
 
 ## The swappable seam
 
-Every `ProofSigner` (mock ES256 → Credo → phone wallet) and every `ChainAdapter` (Solana → EVM)
-is held to a SHARED contract suite (`@eudi/signer-contract`, `@eudi/adapter-contract`). Swapping an
-implementation is a configuration change, not a test rewrite — the contract suites depend only on
-`@eudi/proof-core` types and inject implementations as factories.
+Every `ProofSigner` (mock ES256 → Credo → phone wallet) is held to a SHARED contract suite
+(`@eudi/signer-contract`), so swapping a holder is a configuration change, not a test rewrite — the
+suite depends only on `@eudi/proof-core` types and injects implementations as factories. The parallel
+`@eudi/adapter-contract` for every `ChainAdapter` (Solana → EVM) is currently a scaffold; it gains its
+`describeAdapter` suite when the second adapter (EVM) lands in Phase 4 — the point at which a shared
+adapter contract first earns its abstraction. Until then `SolanaAdapter` is pinned by its
+byte-for-byte known-answer test (`packages/adapter-solana/test/secp256r1.spec.ts`).

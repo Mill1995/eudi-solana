@@ -20,8 +20,11 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   - `RUSTSEC-2021-0139` ansi_term · `RUSTSEC-2024-0388` derivative · `RUSTSEC-2024-0436` paste ·
     `RUSTSEC-2025-0141` bincode 1.x · `RUSTSEC-2025-0161` libsecp256k1 (all unmaintained)
 - **Why it matters:** these are the well-known advisories every Solana program inherits today.
-  The two vulnerabilities sit on Solana's ed25519/curve25519 stack, **not** on our P-256
-  precompile path, and are not exploitable in this project's usage pattern.
+  More precisely (verified via `cargo tree`): the two vulnerable versions (ed25519-dalek 1.0.1,
+  curve25519-dalek 3.2.0) are reachable **only** through `litesvm → gate-tests` (a `publish = false`
+  test crate). The deployed `eudi-gate` program tree carries **no** ed25519-dalek and only the
+  **patched** curve25519-dalek 4.1.3 — so the shipped artifact is patched/absent, not merely
+  "exposed-but-unexploitable".
 - **Options (with tradeoffs):**
   1. Ignore them in `deny.toml` with per-ID justification (done) — green CI; revisit on each
      Solana/Anchor bump. _Chosen, pending your confirmation._

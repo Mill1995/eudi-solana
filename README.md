@@ -40,7 +40,7 @@ eudi-solana/
 │   ├── signer-credo/            Phase-1 real EUDI wallet holder (credo-ts)
 │   ├── signer-contract/         shared suite every ProofSigner must pass (the swap seam)
 │   ├── adapter-solana/          builds the Solana tx (precompile ix + gate ix)
-│   ├── adapter-contract/        shared suite every ChainAdapter must pass (EVM reuses it later)
+│   ├── adapter-contract/        scaffold; the shared ChainAdapter suite lands with EVM (Phase 4)
 │   ├── verifier-client/         talks to the self-hosted EUDI verifier (Phase 2)
 │   └── agent/                   Phase-3 scripted human-authorization policy agent + CLI
 ├── apps/web-viz/              OFF-CHAIN — minimal autonomous-vs-human-authorized visualization
