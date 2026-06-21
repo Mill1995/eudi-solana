@@ -35,23 +35,23 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
 
 ---
 
-- [ ] **P1-T01** — Credo (TS) holder initializes with a P-256 device key (Askar)
+- [x] **P1-T01** — Credo (TS) holder initializes with a P-256 device key (Askar)
   - **Verifying test:** `packages/signer-credo/test/credo-init.spec.ts` (**T**)
   - **Acceptance:** a Credo agent is created with a P-256 device key; the key handle is usable for signing.
   - **Depends on:** P0-T11
-  - **Type:** setup · **Status:**
+  - **Type:** setup · **Status:** 2026-06-21 · 7cd88fe
 
-- [ ] **P1-T02** — GUARD: Credo emits a KB-JWT signed with ES256/P-256
+- [x] **P1-T02** — GUARD: Credo emits a KB-JWT signed with ES256/P-256
   - **Verifying test:** `packages/signer-credo/test/kbjwt-p256.spec.ts` (**T**)
   - **Acceptance:** the KB-JWT header `alg` is `ES256`; it verifies against the device public key; signing input is `base64url(header).base64url(payload)`.
   - **Depends on:** P1-T01
-  - **Type:** happy-path (guard) · **Status:**
+  - **Type:** happy-path (guard) · **Status:** 2026-06-21 · 6460cee
 
-- [ ] **P1-T03** — Load a real SD-JWT VC (fixture from issuer.eudiw.dev) with a `cnf` P-256 key
+- [x] **P1-T03** — Load a real SD-JWT VC (fixture from issuer.eudiw.dev) with a `cnf` P-256 key
   - **Verifying test:** `packages/signer-credo/test/sdjwt-load.spec.ts` (**T**)
   - **Acceptance:** the holder stores a PID/EHIC `dc+sd-jwt` credential whose `cnf` binds the P-256 device key. (Captured as a fixture so unit tests don't hit the network.)
   - **Depends on:** P1-T02
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · 358c88f
 
 - [ ] **P1-T04** — Holder emits a KB-JWT whose `nonce` carries the folded Solana commitment
   - **Verifying test:** `packages/signer-credo/test/nonce-carry.spec.ts` (**T**)
