@@ -71,11 +71,11 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P1-T05
   - **Type:** happy-path · **Status:** 2026-06-21 · 62f193f
 
-- [ ] **P1-T07** — Credo signer passes the SAME shared signer contract as the mock
+- [x] **P1-T07** — Credo signer passes the SAME shared signer contract as the mock
   - **Verifying test:** `packages/signer-credo/test/contract.spec.ts` (**T**) via `@eudi/signer-contract`
   - **Acceptance:** `CredoSigner` satisfies `runSignerContract` with ZERO edits to the suite the mock passed (P0-T09) — proving the signer is swappable by configuration, not code.
   - **Depends on:** P1-T02
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · b204135
 
 - [ ] **P1-T08** — E2E: a genuine KB-JWT gates a Solana action on a local validator
   - **Verifying test:** `e2e/test/phase1.e2e.spec.ts` (**E**)
