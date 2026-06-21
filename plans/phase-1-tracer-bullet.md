@@ -83,8 +83,8 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P1-T06, P1-T07
   - **Type:** happy-path · **Status:** 2026-06-21 · 5802f3f (scaffold 6e30504; e2e green on a real validator — accept + SignerMismatch reject)
 
-- [ ] **P1-T09** — Phase-1 acceptance gate
+- [x] **P1-T09** — Phase-1 acceptance gate
   - **Verifying test:** all Phase-1 specs green (L + T + E)
   - **Acceptance:** the tracer bullet runs end-to-end; reported to the user before Phase 2.
   - **Depends on:** P1-T08
-  - **Type:** gate · **Status:**
+  - **Type:** gate · **Status:** ✅ 2026-06-21 · _commit pending_ — full Phase-1 suite GREEN: `pnpm verify` (oxfmt/oxlint/tsc/vitest 12 files·67 tests + cargo fmt/clippy -Dwarnings/test/deny) EXIT 0; the **L** litesvm gate (phase1_gate_happy + phase1_signer_binding) re-derives the commitment and binds the signer; the **E** validator e2e passes (user-run) — a real Credo KB-JWT is accepted and a wrong-signer replay is rejected with `GateError::SignerMismatch`. Reported to the user; Phase 1 sign-off pending the user's go-ahead for Phase 2.

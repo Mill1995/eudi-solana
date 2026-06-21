@@ -19,11 +19,11 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 | Phase | Done | Total | Gate met |
 |-------|------|-------|----------|
 | 0 — Hello world      | 11 | 11 | ☑ |
-| 1 — Tracer bullet    | 8 | 9  | ☐ |
+| 1 — Tracer bullet    | 9 | 9  | ☑ |
 | 2 — Harden the core  | 0 | 20 | ☐ |
 | 3 — Showcase         | 0 | 5  | ☐ |
 | 4 — Real phone wallet| 0 | 6  | ☐ |
-| **Total**            | 19 | 51 | |
+| **Total**            | 20 | 51 | |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
 Must-fail coverage (Phase 2): 0 / 8 negatives green.
@@ -32,7 +32,7 @@ Run `pnpm progress` (or `bash scripts/progress.sh`) for live counts.
 ## Phases
 
 - [x] **[Phase 0 — Hello world](phase-0-hello-world.md)** · hand-rolled ES256 verified by the precompile on litesvm + validator; tampered/high-S provably fail.
-- [ ] **[Phase 1 — Tracer bullet](phase-1-tracer-bullet.md)** · a real Credo-emitted SD-JWT VC KB-JWT gates a Solana action end-to-end. _Kills the #1 integration risk._
+- [x] **[Phase 1 — Tracer bullet](phase-1-tracer-bullet.md)** · a real Credo-emitted SD-JWT VC KB-JWT gates a Solana action end-to-end. _Kills the #1 integration risk._
 - [ ] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer / sd_hash all provably fail; full real flow. _THE reusable artifact._
 - [ ] **[Phase 3 — Showcase](phase-3-showcase.md)** · scripted human-authorization-for-agents policy agent + CLI + minimal web viz.
 - [ ] **[Phase 4 — Real phone wallet + funding](phase-4-real-phone-wallet.md)** · France Identité / EasyPID; stretch EVM adapter; Superteam/Colosseum.
