@@ -11,6 +11,14 @@ publish = false
 [lib]
 path = "src/lib.rs"
 
+# `bpf-program` compiles the program-invocation test (phase2_program_invocation.rs), which loads
+# the BPF-compiled target/deploy/eudi_gate.so — produced by `anchor build`, the one step that needs
+# the Solana/Anchor toolchain (outside the CC sandbox). The DEFAULT `cargo test --workspace` leaves
+# this feature off so it stays toolchain-free; CI runs the BPF target separately after the build via
+# `cargo test -p gate-tests --features bpf-program` (mirrors the e2e being its own vitest project).
+[features]
+bpf-program = []
+
 # The harness in src/lib.rs genuinely uses these, so they are normal dependencies of this
 # (test-only) crate. Declaring them here — rather than as dev-dependencies — also keeps the
 # whole litesvm test toolchain inside `cargo deny`'s audit scope, which does not traverse a
@@ -33,7 +41,12 @@ eudi-gate = { path = "../../programs/eudi-gate", features = ["no-entrypoint"] }
 solana-instructions-sysvar = { workspace = true }
 solana-account-info = { workspace = true }
 solana-instruction = { workspace = true }
+solana-pubkey = { workspace = true }
 base64 = { workspace = true }
+# Used only by the bpf-program program-invocation test: `InstructionData::data()` builds the gate
+# instruction bytes from the program's own `eudi_gate::instruction::VerifyBoundPresentation` struct,
+# so the test cannot drift from the handler's discriminator or arg order.
+anchor-lang = { workspace = true }
 
 [lints]
 workspace = true

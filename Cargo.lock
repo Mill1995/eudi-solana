@@ -1414,6 +1414,7 @@ name = "gate-tests"
 version = "0.0.0"
 dependencies = [
  "agave-feature-set",
+ "anchor-lang",
  "base64 0.22.1",
  "eudi-gate",
  "litesvm",
@@ -1424,6 +1425,7 @@ dependencies = [
  "solana-instructions-sysvar",
  "solana-keypair",
  "solana-precompile-error",
+ "solana-pubkey 4.1.0",
  "solana-secp256r1-program",
  "solana-signer",
  "solana-transaction",

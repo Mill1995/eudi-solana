@@ -34,11 +34,27 @@ const TEST_SK: [u8; 32] = [
     0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x20,
 ];
 
-/// Build a litesvm instance with precompiles + all features enabled.
-fn svm_with_precompiles() -> LiteSVM {
+/// Build a litesvm instance with precompiles + the Solana mainnet-beta feature set.
+///
+/// The ONE canonical precompile-enabled SVM: [`run_precompile`] submits through it, and the
+/// program-invocation test (phase2_program_invocation.rs) starts from it before loading the
+/// compiled `eudi_gate.so` — so no test forks the `with_precompiles` + feature-set setup.
+///
+/// We use litesvm's mainnet feature set, NOT `FeatureSet::all_enabled()`. `all_enabled()` activates
+/// `disable_sbpf_v0_execution`, which breaks loading the `anchor build`-produced `.so` (an sBPF-v0
+/// program, `e_flags == 0`): litesvm 0.13's in-process solana-sbpf 0.14.4 then fails to build the
+/// VM ("Invalid memory region at index 5" → `ProgramEnvironmentSetupFailure`) before the handler
+/// even runs. The mainnet set runs v0 programs and is what the real validator the e2e targets is
+/// closest to; it already has `enable_secp256r1_precompile` + `move_precompile_verification_to_svm`
+/// active, so the precompile still verifies in-SVM. We re-assert secp256r1 explicitly so the bare
+/// precompile tests stay green even if a future litesvm bump drops it from its mainnet snapshot.
+/// (See the toolchain-matrix note in CLAUDE.md.)
+pub fn svm_with_precompiles() -> LiteSVM {
+    let mut feature_set = LiteSVM::mainnet_feature_set();
+    feature_set.activate(&agave_feature_set::enable_secp256r1_precompile::id(), 0);
     LiteSVM::new()
         .with_precompiles()
-        .with_feature_set(agave_feature_set::FeatureSet::all_enabled())
+        .with_feature_set(feature_set)
 }
 
 /// The 33-byte compressed P-256 public key for [`TEST_SK`].

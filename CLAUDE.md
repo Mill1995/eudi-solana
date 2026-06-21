@@ -108,6 +108,16 @@ Anchor macros need `unexpected_cfgs` check-cfg entries (already in workspace lin
 `-D warnings` green. Known-good fallback if a bump breaks: Anchor 0.31.1 + Solana 2.1.x — as a P0 issue,
 never a silent downgrade.
 
+**Loading the compiled `.so` into litesvm (P2-T00+):** the shared SVM (`gate_tests::svm_with_precompiles`)
+builds from litesvm's **mainnet feature set**, NOT `FeatureSet::all_enabled()`. `all_enabled()` activates
+`disable_sbpf_v0_execution`, which breaks in-process VM creation for the `anchor build`-produced `.so`
+(an sBPF-v0 program, `e_flags == 0`) with `ProgramEnvironmentSetupFailure` ("Invalid memory region at
+index 5") before the handler runs. The mainnet set runs v0 programs and keeps `enable_secp256r1_precompile`
++ `move_precompile_verification_to_svm` active, so the precompile still verifies in-SVM. The program-
+invocation test sits behind a `bpf-program` cargo feature (needs the `.so` from `anchor build`); the
+default `cargo test --workspace` stays toolchain-free, and CI runs `cargo test -p gate-tests --features
+bpf-program` after the build.
+
 ## Lint policy (Anchor-compatible)
 
 CI runs `clippy -- -D warnings`, so every lint set to `warn`/`deny` is a hard gate. Workspace clippy is
