@@ -1414,6 +1414,7 @@ name = "gate-tests"
 version = "0.0.0"
 dependencies = [
  "agave-feature-set",
+ "base64 0.22.1",
  "eudi-gate",
  "litesvm",
  "p256",
