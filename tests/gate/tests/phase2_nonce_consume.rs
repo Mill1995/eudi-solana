@@ -15,10 +15,9 @@
 mod common;
 
 use common::{
-    bound_commitment_digest, gate_instructions, gate_program_id, nonce_pda, GATE_SO_PATH,
+    bound_commitment_digest, gate_instructions, gate_loaded_svm, gate_program_id, nonce_pda,
 };
 use eudi_gate::nonce::NonceState;
-use gate_tests::svm_with_precompiles;
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;
 use solana_transaction::Transaction;
@@ -29,9 +28,7 @@ fn valid_proof_creates_and_consumes_the_nonce_pda_in_one_instruction() {
     let agent = Keypair::new();
     let pda = nonce_pda(&bound_commitment_digest(&agent.pubkey()));
 
-    let mut svm = svm_with_precompiles();
-    svm.add_program_from_file(program_id, GATE_SO_PATH)
-        .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
+    let mut svm = gate_loaded_svm();
     svm.airdrop(&agent.pubkey(), 1_000_000_000)
         .expect("airdrop to agent");
 

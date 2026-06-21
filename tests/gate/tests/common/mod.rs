@@ -11,7 +11,9 @@ use anchor_lang::InstructionData as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use eudi_gate::commitment::commitment_digest;
-use gate_tests::{sign_low_s, test_pubkey};
+use gate_tests::{sign_low_s, svm_with_precompiles, test_pubkey};
+use litesvm::LiteSVM;
+use solana_clock::Clock;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
@@ -19,6 +21,11 @@ use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
 pub const ACTION_TAG: [u8; 32] = [0xA1u8; 32];
 pub const FRESHNESS: [u8; 32] = [0xF0u8; 32];
 pub const EXPIRY: u64 = 1_900_000_000;
+/// The `iat` the test KB-JWT carries (held in `kb_jwt_signing_input`); the lower bound of the
+/// validity window the gate enforces against the on-chain clock.
+pub const KB_JWT_IAT: i64 = 1_700_000_000;
+/// A unix timestamp strictly inside `[KB_JWT_IAT, EXPIRY)`, so the gate's window check passes.
+pub const TEST_NOW: i64 = 1_800_000_000;
 
 /// `GateError::SignerMismatch` is the FIRST `#[error_code]` variant, so Anchor offsets its custom
 /// code to 6000 (`ERROR_CODE_OFFSET`); the gate ix is index 1 (the precompile is index 0).
@@ -65,11 +72,13 @@ pub fn nonce_pda(commitment_digest: &[u8; 32]) -> Pubkey {
 /// litesvm tests, so the deployed handler sees exactly the message those host tests pinned.
 pub fn kb_jwt_signing_input(nonce: &str) -> Vec<u8> {
     let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
+    let iat = KB_JWT_IAT.to_string();
     let payload = [
         r#"{"nonce":""#,
         nonce,
-        r#"","aud":"https://verifier.eudi.example","#,
-        r#""iat":1700000000,"sd_hash":"sd_hash-checked-in-P2"}"#,
+        r#"","aud":"https://verifier.eudi.example","iat":"#,
+        &iat,
+        r#","sd_hash":"sd_hash-checked-in-P2"}"#,
     ]
     .concat();
     let mut signing_input = URL_SAFE_NO_PAD.encode(header).into_bytes();
@@ -118,4 +127,23 @@ pub fn gate_instructions(
         ],
     );
     [precompile_ix, gate_ix]
+}
+
+/// Overwrite litesvm's `Clock.unix_timestamp` (it seeds `Clock::default()`, i.e. 0). Used to place
+/// `now` inside or outside the presentation's validity window for the gate's condition-6 time check.
+pub fn set_unix_timestamp(svm: &mut LiteSVM, unix_timestamp: i64) {
+    let mut clock = svm.get_sysvar::<Clock>();
+    clock.unix_timestamp = unix_timestamp;
+    svm.set_sysvar::<Clock>(&clock);
+}
+
+/// A precompile-enabled litesvm with `eudi_gate.so` loaded and the clock at [`TEST_NOW`] (inside the
+/// validity window), ready to dispatch `verify_bound_presentation`. Tests needing a specific time
+/// (e.g. expired / not-yet-valid) call [`set_unix_timestamp`] afterwards.
+pub fn gate_loaded_svm() -> LiteSVM {
+    let mut svm = svm_with_precompiles();
+    svm.add_program_from_file(gate_program_id(), GATE_SO_PATH)
+        .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
+    set_unix_timestamp(&mut svm, TEST_NOW);
+    svm
 }

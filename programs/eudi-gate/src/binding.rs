@@ -9,9 +9,10 @@
 //! is present — no on-chain CBOR and no JSON parser (this is why SD-JWT VC was chosen over mdoc,
 //! whose nonce hides in a SessionTranscript CBOR).
 //!
-//! The nonce PDA / one-time freshness storage and the `iat ≤ now < expiry` window (condition 6),
-//! `aud`, `sd_hash`, and issuer trust are Phase 2 — so the bound inputs arrive as instruction
-//! arguments here.
+//! The `iat ≤ now < expiry` validity window (condition 6's time bound) is also checked from the
+//! verified KB-JWT here ([`assert_within_validity_window`]); the nonce PDA (condition 6's one-time
+//! use) lives in `crate::nonce`, and `aud`, `sd_hash`, and issuer trust arrive in later Phase-2
+//! tasks — so the remaining bound inputs still arrive as instruction arguments.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -59,6 +60,46 @@ pub fn assert_bound_signer(
     }
 }
 
+/// Assert the presentation is within its validity window (gate condition 6's time bound):
+/// `iat ≤ now < expiry`, where `iat` is the holder-signed issued-at claim in the KB-JWT, `expiry`
+/// is the (commitment-bound) instruction argument, and `now` is the on-chain clock's unix time.
+///
+/// `expiry` is trustworthy because condition 2 folded it into the signed commitment; `iat` is
+/// trustworthy because the precompile verified the KB-JWT the holder signed. Returns
+/// [`GateError::NotYetValid`] when `now < iat` (or `iat` is missing/unparseable — fail closed: a
+/// presentation whose issuance time cannot be read is not yet valid) and [`GateError::Expired`]
+/// when `now ≥ expiry`.
+pub fn assert_within_validity_window(
+    verified_message: &[u8],
+    expiry: u64,
+    now: i64,
+) -> core::result::Result<(), GateError> {
+    let payload = decode_kb_jwt_payload(verified_message).ok_or(GateError::NotYetValid)?;
+    let iat = parse_iat_claim(&payload).ok_or(GateError::NotYetValid)?;
+    if now < iat {
+        return Err(GateError::NotYetValid);
+    }
+    // `now ≥ iat ≥ 0` (a unix-seconds issued-at), so the conversion to compare with the u64 expiry
+    // is lossless.
+    let now_unsigned = u64::try_from(now).map_err(|_| GateError::NotYetValid)?;
+    if now_unsigned >= expiry {
+        return Err(GateError::Expired);
+    }
+    Ok(())
+}
+
+/// Parse the integer `iat` (RFC 7519 NumericDate) from a compact KB-JWT payload. Finds the exact
+/// key `"iat":` and reads the contiguous ASCII digits that immediately follow (compact JSON has no
+/// whitespace), returning `None` if the key is absent, no digits follow, or the value overflows.
+fn parse_iat_claim(payload_json: &[u8]) -> Option<i64> {
+    let key: &[u8] = b"\"iat\":";
+    let start = payload_json.windows(key.len()).position(|w| w == key)? + key.len();
+    let rest = payload_json.get(start..)?;
+    let digits_len = rest.iter().take_while(|&&b| b.is_ascii_digit()).count();
+    let digits = rest.get(..digits_len)?;
+    core::str::from_utf8(digits).ok()?.parse::<i64>().ok()
+}
+
 /// Decode the payload of a `header_b64.payload_b64` JWS signing input. The signing input holds
 /// exactly one `.` (base64url has no `.`), so the bytes after it are the whole payload. Returns
 /// `None` if there is no payload segment or it is not valid base64url-nopad.
@@ -85,4 +126,76 @@ fn contains_nonce_claim(payload_json: &[u8], commitment: &str) -> bool {
     payload_json
         .windows(needle.len())
         .any(|w| w == needle.as_slice())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{assert_within_validity_window, parse_iat_claim};
+    use crate::error::GateError;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine as _;
+
+    const IAT: i64 = 1_700_000_000;
+    const EXPIRY: u64 = 1_900_000_000;
+
+    /// A compact KB-JWT signing input (`header_b64.payload_b64`) carrying the given numeric `iat`.
+    fn signing_input_with_iat(iat: i64) -> Vec<u8> {
+        let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
+        let payload = format!(r#"{{"nonce":"n","aud":"a","iat":{iat},"sd_hash":"s"}}"#);
+        let mut out = URL_SAFE_NO_PAD.encode(header).into_bytes();
+        out.push(b'.');
+        out.extend_from_slice(URL_SAFE_NO_PAD.encode(payload).as_bytes());
+        out
+    }
+
+    #[test]
+    fn parses_numeric_iat_from_compact_payload() {
+        let payload = br#"{"nonce":"x","aud":"y","iat":1700000000,"sd_hash":"z"}"#;
+        assert_eq!(parse_iat_claim(payload), Some(1_700_000_000));
+    }
+
+    #[test]
+    fn iat_absent_or_non_numeric_is_none() {
+        assert_eq!(parse_iat_claim(br#"{"nonce":"x"}"#), None);
+        assert_eq!(parse_iat_claim(br#"{"iat":"1700000000"}"#), None); // quoted ≠ NumericDate
+        assert_eq!(parse_iat_claim(br#"{"iat":}"#), None);
+    }
+
+    #[test]
+    fn accepts_within_window_including_both_boundaries() {
+        let msg = signing_input_with_iat(IAT);
+        assert!(assert_within_validity_window(&msg, EXPIRY, IAT).is_ok()); // now == iat (inclusive)
+        assert!(assert_within_validity_window(&msg, EXPIRY, IAT + 1).is_ok());
+        assert!(assert_within_validity_window(&msg, EXPIRY, (EXPIRY - 1) as i64).is_ok());
+    }
+
+    #[test]
+    fn rejects_before_iat_as_not_yet_valid() {
+        let msg = signing_input_with_iat(IAT);
+        assert!(matches!(
+            assert_within_validity_window(&msg, EXPIRY, IAT - 1),
+            Err(GateError::NotYetValid)
+        ));
+    }
+
+    #[test]
+    fn rejects_at_or_after_expiry_as_expired() {
+        let msg = signing_input_with_iat(IAT);
+        assert!(matches!(
+            assert_within_validity_window(&msg, EXPIRY, EXPIRY as i64),
+            Err(GateError::Expired)
+        ));
+    }
+
+    #[test]
+    fn missing_iat_fails_closed_as_not_yet_valid() {
+        let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
+        let mut msg = URL_SAFE_NO_PAD.encode(header).into_bytes();
+        msg.push(b'.');
+        msg.extend_from_slice(URL_SAFE_NO_PAD.encode(br#"{"nonce":"n"}"#).as_bytes());
+        assert!(matches!(
+            assert_within_validity_window(&msg, EXPIRY, IAT),
+            Err(GateError::NotYetValid)
+        ));
+    }
 }

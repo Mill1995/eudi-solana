@@ -1420,6 +1420,7 @@ dependencies = [
  "litesvm",
  "p256",
  "solana-account-info",
+ "solana-clock",
  "solana-instruction",
  "solana-instruction-error",
  "solana-instructions-sysvar",

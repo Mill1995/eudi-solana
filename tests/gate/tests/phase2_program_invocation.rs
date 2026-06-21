@@ -27,9 +27,8 @@
 mod common;
 
 use common::{
-    gate_instructions, gate_program_id, GATE_IX_INDEX, GATE_SO_PATH, SIGNER_MISMATCH_CODE,
+    gate_instructions, gate_loaded_svm, gate_program_id, GATE_IX_INDEX, SIGNER_MISMATCH_CODE,
 };
-use gate_tests::svm_with_precompiles;
 use solana_instruction_error::InstructionError;
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;
@@ -41,15 +40,13 @@ fn deployed_gate_accepts_a_validly_bound_presentation() {
     let program_id = gate_program_id();
     let agent = Keypair::new();
 
-    let mut svm = svm_with_precompiles();
-    svm.add_program_from_file(program_id, GATE_SO_PATH)
-        .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
+    let mut svm = gate_loaded_svm();
     svm.airdrop(&agent.pubkey(), 1_000_000_000)
         .expect("airdrop to agent");
 
     // The presentation is bound to the agent AND the agent co-signs — the IFF-positive through the
     // actual dispatched handler (account validation, Borsh arg decode, index-0 sysvar introspection,
-    // and the nonce PDA's creation).
+    // the validity-window check against the clock, and the nonce PDA's creation).
     let ixs = gate_instructions(&agent.pubkey(), &agent.pubkey(), &program_id);
     let tx = Transaction::new_signed_with_payer(
         &ixs,
@@ -69,9 +66,7 @@ fn deployed_gate_rejects_the_wrong_signer_twin_with_signer_mismatch() {
     let agent = Keypair::new(); // the presentation is bound to this account ...
     let attacker = Keypair::new(); // ... but the attacker tries to carry it.
 
-    let mut svm = svm_with_precompiles();
-    svm.add_program_from_file(program_id, GATE_SO_PATH)
-        .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
+    let mut svm = gate_loaded_svm();
     svm.airdrop(&attacker.pubkey(), 1_000_000_000)
         .expect("airdrop to attacker");
 
