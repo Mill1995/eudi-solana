@@ -77,11 +77,11 @@ _Build-in-public line:_ "a real EU-shaped credential just gated a Solana transac
   - **Depends on:** P1-T02
   - **Type:** happy-path · **Status:** 2026-06-21 · b204135
 
-- [ ] **P1-T08** — E2E: a genuine KB-JWT gates a Solana action on a local validator
+- [x] **P1-T08** — E2E: a genuine KB-JWT gates a Solana action on a local validator
   - **Verifying test:** `e2e/test/phase1.e2e.spec.ts` (**E**)
   - **Acceptance:** Credo signer → Solana adapter → gate on `solana-test-validator` accepts a real KB-JWT-bound transaction end-to-end.
   - **Depends on:** P1-T06, P1-T07
-  - **Type:** happy-path · **Status:**
+  - **Type:** happy-path · **Status:** 2026-06-21 · 5802f3f (scaffold 6e30504; e2e green on a real validator — accept + SignerMismatch reject)
 
 - [ ] **P1-T09** — Phase-1 acceptance gate
   - **Verifying test:** all Phase-1 specs green (L + T + E)
