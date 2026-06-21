@@ -18,23 +18,42 @@ use sha2::{Digest, Sha256};
 /// Domain separator mixed into every binding commitment (matches `DOMAIN_SEPARATOR` in proof-core).
 pub const DOMAIN_SEPARATOR: &[u8] = b"SOLANA-EUDI-BIND-v1";
 
-/// Re-derive the OpenID4VP nonce string from the bound inputs.
+/// Compute the 32-byte binding-commitment digest from the bound inputs.
 ///
 /// The pre-image concatenates fixed-width fields so it is unambiguous; `expiry` is encoded
-/// big-endian. Returns the 43-char base64url-nopad commitment string.
-pub fn derive_commitment(
+/// big-endian. This raw SHA-256 digest is both the value the OpenID4VP `nonce` base64url-encodes
+/// (see [`derive_commitment`]) and the seed of the one-time nonce PDA (see
+/// `crate::nonce::derive_nonce_pda`) — so the address binds to exactly the signed commitment.
+pub fn commitment_digest(
     solana_pubkey: &[u8; 32],
     action_tag: &[u8; 32],
     freshness_random: &[u8; 32],
     expiry: u64,
-) -> String {
+) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(DOMAIN_SEPARATOR);
     hasher.update(solana_pubkey);
     hasher.update(action_tag);
     hasher.update(freshness_random);
     hasher.update(expiry.to_be_bytes());
-    URL_SAFE_NO_PAD.encode(hasher.finalize())
+    hasher.finalize().into()
+}
+
+/// Re-derive the OpenID4VP nonce string from the bound inputs.
+///
+/// Returns the 43-char base64url-nopad encoding of [`commitment_digest`].
+pub fn derive_commitment(
+    solana_pubkey: &[u8; 32],
+    action_tag: &[u8; 32],
+    freshness_random: &[u8; 32],
+    expiry: u64,
+) -> String {
+    URL_SAFE_NO_PAD.encode(commitment_digest(
+        solana_pubkey,
+        action_tag,
+        freshness_random,
+        expiry,
+    ))
 }
 
 #[cfg(test)]

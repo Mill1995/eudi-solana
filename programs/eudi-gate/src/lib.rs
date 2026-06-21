@@ -20,6 +20,7 @@ pub mod binding;
 pub mod commitment;
 pub mod error;
 pub mod introspection;
+pub mod nonce;
 
 // Program id derived from the eudi-gate keypair (target/deploy/eudi_gate-keypair.json), written
 // here and into Anchor.toml by `anchor keys sync` on the first build (P1-T08).

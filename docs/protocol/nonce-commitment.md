@@ -42,3 +42,28 @@ On-chain the gate accepts **iff all** hold (the Phase-2 benchmark):
 > fully replayable. OpenID4VP §5.2 mandates a fresh random nonce per request — hence
 > `freshness_random` + `expiry` are folded into the hashed commitment, and the nonce PDA is
 > one-time-consumed on-chain.
+
+## Nonce PDA (one-time consumption)
+
+Condition 6's anti-replay account is a program-derived address whose seed is the **32-byte
+commitment digest** — the SHA-256 above, *before* base64url encoding — namespaced by a static
+prefix:
+
+```
+nonce_pda, bump = find_program_address(
+    [ "nonce",            // ASCII namespace prefix (NONCE_SEED_PREFIX)
+      commitment_digest ],// the 32-byte SHA-256 (what nonce_string base64url-encodes)
+    eudi_gate_program_id )
+```
+
+- The 43-char `nonce_string` is >32 bytes, so it cannot be a PDA seed; the raw digest is exactly
+  32 and is what the gate already re-derives on-chain (condition 2), so the address needs no extra
+  base64 work in the program.
+- `bump` is the canonical (highest off-curve) bump from `find_program_address`, matching Anchor's
+  `#[account(seeds = ["nonce", commitment_digest], bump)]` default.
+- The address is a deterministic function of the commitment, so the off-chain caller (which passes
+  the PDA as an account) and the on-chain `seeds` constraint derive the identical address. A replay
+  re-derives the same PDA; creating it a second time fails — that is the one-time consumption.
+
+Canonical derivation: `eudi_gate::nonce::derive_nonce_pda` (creation + atomic consumption land in
+**P2-T02**; TS-side parity arrives with it).
