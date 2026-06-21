@@ -8,6 +8,39 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 
 ---
 
+## ISSUE-0003 · P2-T09 · Credo holder rejects the EUDI test issuer (cert SAN ≠ iss)
+- **Status:** AWAITING USER REVIEW
+- **Opened:** 2026-06-21
+- **Blocks:** P2-T09 (automated real `issuer.eudiw.dev` OpenID4VCI receive flow). Does **not** block
+  P1-T03 — the offline fixture was captured via the workaround below.
+- **What happened:** issuer.eudiw.dev signs its PID (`urn:eudi:pid:1`, `dc+sd-jwt`) with an x5c
+  document-signer cert whose only SAN is `issuer.eudiw.dev`, but sets the credential `iss` to
+  `https://backend.issuer.eudiw.dev`. Credo 0.7's OpenID4VCI holder strict-verifies every received
+  credential (`SdJwtVcService.assertValidX5cJwtIssuer`), which requires the `iss` host to match a
+  cert SAN-URI/SAN-DNS — so `requestCredentials` throws *"The 'iss' claim … does not match a
+  'SAN-URI' name …"*. The credential is otherwise valid and bound to our key. (There is also no
+  EUDI-preprod trust root configured; we trust the presented cert on first use, after which only the
+  SAN/`iss` mismatch remains — see `packages/signer-credo/scripts/capture-eudi-fixture.ts`.)
+- **Why it matters:** Phase 2's headline flow receives a real EUDI credential into the holder, and
+  Credo cannot store it as-is. P1-T03's capture tool works around it by recovering the issued compact
+  credential from the verification failure (issuer trust is off-chain per Option-A), but P2-T09 needs
+  a deliberate, non-hacky approach.
+- **Options (with tradeoffs):**
+  1. Keep recovering from the verification failure (as the capture tool does). Simple; but relies on
+     Credo's error format and bypasses Credo's verify entirely.
+  2. Receive via the credential endpoint directly (no in-wallet verify) and verify the issuer
+     **off-chain** against the eIDAS Trusted List — the Option-A design. More code; most faithful to
+     the trust model.
+  3. Configure a custom issuer-verification hook if Credo exposes a SAN/`iss` override. Stays inside
+     Credo's flow; may not be supported in 0.7.
+  4. Report the SAN/`iss` inconsistency upstream as an EUDI issuer bug (cert should carry
+     `backend.issuer.eudiw.dev` as a SAN, or `iss` should be `issuer.eudiw.dev`); track until fixed.
+- **Recommendation:** Option 2 for P2-T09 (matches Option-A), with Option 4 in parallel (report
+  upstream). Re-confirm against the live issuer when P2-T09 starts — it may have changed.
+- **Decision:** _(user fills in)_
+
+---
+
 ## ISSUE-0002 · scaffold · cargo-deny advisories ignored (transitive Solana deps)
 - **Status:** RESOLVED · 2026-06-20 · user accepted the justified `ignore` list (Option 1); re-audit on each Solana/Anchor bump.
 - **Opened:** 2026-06-20

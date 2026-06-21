@@ -15,5 +15,11 @@
     "unicorn/no-null": "off",
     "import/no-unassigned-import": ["error", { "allow": ["**/register-askar", "@openwallet-foundation/askar-nodejs"] }]
   },
+  "overrides": [
+    {
+      "files": ["**/scripts/**/*.ts"],
+      "rules": { "no-console": "off" }
+    }
+  ],
   "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/target/**", "**/.pnpm-store/**"]
 }

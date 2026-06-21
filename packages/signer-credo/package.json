@@ -17,8 +17,10 @@
     "reflect-metadata": "0.2.2"
   },
   "devDependencies": {
+    "@credo-ts/openid4vc": "0.7.0",
     "@eudi/signer-contract": "workspace:*",
     "@noble/curves": "2.2.0",
-    "@noble/hashes": "2.2.0"
+    "@noble/hashes": "2.2.0",
+    "tsx": "4.22.4"
   }
 }

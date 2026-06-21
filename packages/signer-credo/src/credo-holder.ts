@@ -2,10 +2,20 @@
 // reflect-metadata is loaded by @credo-ts/core's entry, so it is not imported here.
 import "./register-askar";
 
-import { AskarModule } from "@credo-ts/askar";
+import { AskarModule, transformSeedToPrivateJwk } from "@credo-ts/askar";
 import { Agent, Kms } from "@credo-ts/core";
 import { agentDependencies } from "@credo-ts/node";
 import { askar } from "@openwallet-foundation/askar-nodejs";
+
+/** Options for {@link createCredoHolder}. */
+export interface CredoHolderOptions {
+  /**
+   * 32-byte seed for a DETERMINISTIC P-256 device key. When given, the same key (and `cnf`) is
+   * reproduced on every run — required to re-create the holder that a captured SD-JWT VC fixture is
+   * bound to. Omit for a fresh random key.
+   */
+  readonly deviceKeySeed?: Uint8Array;
+}
 
 /**
  * A Credo wallet holding exactly one P-256 (secp256r1) device key — the real EUDI-shaped signer
@@ -41,19 +51,33 @@ function inMemoryAskar(): AskarModule {
   });
 }
 
+/** Create (random) or import (deterministic, from a seed) the P-256 device key. */
+function createDeviceKey(agent: Agent, deviceKeySeed?: Uint8Array) {
+  if (deviceKeySeed) {
+    const { privateJwk } = transformSeedToPrivateJwk({
+      seed: deviceKeySeed,
+      type: { kty: "EC", crv: "P-256" },
+    });
+    return agent.kms.importKey({ privateJwk });
+  }
+  return agent.kms.createKey({ type: { kty: "EC", crv: "P-256" } });
+}
+
 /**
- * Create and initialize a Credo holder with a fresh P-256 device key.
+ * Create and initialize a Credo holder with a P-256 device key.
  *
+ * @param options - Pass `deviceKeySeed` to reproduce a specific key (e.g. the one a captured
+ *   SD-JWT VC fixture's `cnf` is bound to); omit for a fresh random key.
  * @returns The initialized {@link CredoHolder}; call `shutdown()` when done.
  */
-export async function createCredoHolder(): Promise<CredoHolder> {
+export async function createCredoHolder(options: CredoHolderOptions = {}): Promise<CredoHolder> {
   const agent = new Agent({
     dependencies: agentDependencies,
     modules: { askar: inMemoryAskar() },
   });
   await agent.initialize();
 
-  const created = await agent.kms.createKey({ type: { kty: "EC", crv: "P-256" } });
+  const created = await createDeviceKey(agent, options.deviceKeySeed);
   const publicJwk = Kms.PublicJwk.fromPublicJwk(created.publicJwk);
   const publicKeyCompressed = publicJwk.compressedPublicKey.publicKey;
   const publicKeyUncompressed = publicJwk.publicKey.publicKey.slice(1);

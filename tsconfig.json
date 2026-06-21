@@ -3,6 +3,7 @@
   "include": [
     "packages/*/src/**/*.ts",
     "packages/*/test/**/*.ts",
+    "packages/*/scripts/**/*.ts",
     "apps/*/src/**/*.ts",
     "e2e/src/**/*.ts",
     "e2e/test/**/*.ts"
