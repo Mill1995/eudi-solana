@@ -15,6 +15,15 @@ of every idea in the design note.
 > Each must-fail test asserts a **specific** `GateError` variant (see `programs/eudi-gate/src/error.rs`),
 > never "any failure". Layers: **L** litesvm · **T** vitest · **E** e2e vs validator + verifier container.
 
+## Prerequisite — close the Phase-1 handler-coverage gap
+
+- [ ] **P2-T00** — Load the compiled `eudi_gate` into litesvm; prove the deployed instruction, not just its parts
+  - **Verifying test:** `tests/gate/tests/phase2_program_invocation.rs` (**L**, behind a `bpf-program` cargo feature)
+  - **Acceptance:** litesvm loads `target/deploy/eudi_gate.so` at the declared program id and submits the real two-instruction tx `[secp256r1 verify ix, verify_bound_presentation ix]`; the **dispatched instruction** accepts a validly-bound presentation and rejects the wrong-signer twin with the SPECIFIC `GateError::SignerMismatch` (custom code 6000) — re-proving the P1-T05/T06 conditions through the actual handler (Anchor account validation, Borsh arg deserialization, index-0 Instructions-sysvar wiring), which until now only the validator e2e (P1-T08) exercised.
+  - **Why it is a prerequisite:** every later on-chain condition (P2-T02–T07, P2-T10 and their must-fail twins) is added to this same handler. Routing their happy-path through this harness makes **L** the true primary gate — in-process, deterministic, no running validator — instead of leaving handler/account/serialization coverage solely to the slower e2e. Reuse the existing precompile-enabled SVM (`with_precompiles` + `FeatureSet::all_enabled()`) from `gate_tests`.
+  - **Build note:** the `.so` needs the Solana/Anchor BPF toolchain (`anchor build`), which runs OUTSIDE the CC sandbox — so this test sits behind a `bpf-program` cargo feature and CI runs it after the build (`cargo test -p gate-tests --features bpf-program`). The default `cargo test --workspace` stays toolchain-free and green; this is a separate compile target, NOT a runtime skip (mirrors the e2e being a separate vitest project). Load via litesvm's `add_program_from_file` / `add_program`.
+  - **Depends on:** P1-T09 · **Type:** harness/happy-path · **Status:**
+
 ## Positive build-out
 
 - [ ] **P2-T01** — Nonce PDA: derivation scheme defined + documented
