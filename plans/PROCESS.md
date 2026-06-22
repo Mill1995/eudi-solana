@@ -49,7 +49,8 @@ This file is the rulebook. It is intentionally short and binding.
 
 - **L — Rust litesvm** (`tests/gate/tests/*.rs`): the PRIMARY acceptance gate. Runs the real
   secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::all_enabled()`).
-  All 7 gate conditions and all 8 must-fail cases live here — fast, deterministic, no validator.
+  The six on-chain gate conditions and seven on-chain must-fail cases live here — fast,
+  deterministic, no validator. (`sd_hash`/claim-swap is verified off-chain at the **E** layer — ADR-0006.)
 - **T — TS vitest unit/contract** (`packages/*/test/*.spec.ts`): off-chain logic — commitment
   parity, the swappable-signer contract suite, adapters, agent policy.
 - **E — TS vitest e2e** (`e2e/test/*.e2e.spec.ts`): one per phase, against a real

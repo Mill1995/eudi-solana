@@ -468,13 +468,13 @@ nonce_string = base64url_nopad( SHA-256(
 ) )                       // = 43 chars, charset-legal for the OID4VP nonce
 ```
 
-Store `{freshness_random, solana_pubkey, action, expiry}` server-side keyed by transaction; pass `nonce_string` as the verifier's OpenID4VP `nonce`. The wallet signs a KB-JWT `{ nonce: nonce_string, aud: <your client_id>, iat, sd_hash }`. **On-chain, gate iff all hold:**
+Store `{freshness_random, solana_pubkey, action, expiry}` server-side keyed by transaction; pass `nonce_string` as the verifier's OpenID4VP `nonce`. The wallet signs a KB-JWT `{ nonce: nonce_string, aud: <your client_id>, iat, sd_hash }`. **The system gates iff all hold — six enforced on-chain, plus `sd_hash` (➎) off-chain at the verifier (see Blocker #8 / ADR-0006):**
 
 1. precompile verifies the KB-JWT P-256 signature (ES256 — _not_ Ed25519);
 2. recompute the commitment from the _claimed_ Solana pubkey + stored `freshness_random` + action + expiry, and assert it equals the signed `nonce`;
 3. the bound `solana_pubkey` == the transaction's actual Ed25519 signer;
 4. `aud` == your verifier `client_id` (stops cross-verifier replay);
-5. `sd_hash` matches the disclosures shown (stops claim-swapping under a valid signature);
+5. **(off-chain — the verifier)** `sd_hash` matches the disclosures shown (stops claim-swapping under a valid signature) — this is credential-content validation, which Option A keeps off-chain; the gate does binding verification and never reads a disclosure (Blocker #8 / ADR-0006);
 6. nonce PDA unconsumed + `iat ≤ now < expiry`;
 7. the holder key is attested as rooted in a trusted issuer (Option A).
 
@@ -505,7 +505,7 @@ flowchart TB
 **Phase 4 — Real phone wallet + funding (ongoing).** Swap the headless holder for a real phone wallet — **France Identité** or **Animo EasyPID** — presenting to your self-hosted verifier. "I connected a real government identity wallet to Solana" is the milestone post; pursue Superteam / Colosseum from here. _Stretch:_ the **EVM adapter** (~1 weekend — import OpenZeppelin `P256.sol`/Daimo, swap sysvar-introspection for a `staticcall` to `0x100`, re-add low-S) to demonstrate "the moat is the binding, not the chain."
 
 > [!tip] Success benchmark for the core (end of Phase 2)
-> A transaction that passes **iff** (KB-JWT P-256 sig valid AND its `nonce` re-derives to the bound Solana signer + action AND nonce fresh/unconsumed AND not expired AND `aud` == your verifier AND `sd_hash` matches AND issuer attested-trusted), and provably **fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience, and unknown-issuer. Hitting this de-risks ~80% of every idea in this note.
+> A transaction that passes **iff** (KB-JWT P-256 sig valid AND its `nonce` re-derives to the bound Solana signer + action AND nonce fresh/unconsumed AND not expired AND `aud` == your verifier AND `sd_hash` matches *(off-chain, at the verifier — Blocker #8 / ADR-0006)* AND issuer attested-trusted), and provably **fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience, and unknown-issuer. Hitting this de-risks ~80% of every idea in this note.
 
 # 🎓 Grants, hackathons & building in public
 
@@ -558,6 +558,7 @@ flowchart TB
 5. **Revocation & key rotation.** On-chain registries need a feed/oracle to learn about off-chain revocation; proofs need a freshness/expiry window.
 6. **Privacy.** A non-private uniqueness tag leaks a stable per-context identifier — fine for a POC and for accountable-not-anonymous cases, but _not_ the privacy of the ZK version (V2).
 7. ✅ **Resolved: CU cost.** 4,800 CU is the agave cost-model constant `SECP256R1_VERIFY_COST = COMPUTE_UNIT_TO_US_RATIO * 160` (30 × 160), confirmed verbatim in `cost-model/src/block_cost_limits.rs` — not a third-party estimate.
+8. ✅ **Resolved (2026-06-22): `sd_hash` is verified off-chain, not by the gate.** Condition 5 seals disclosure *content*, which Option A already keeps off-chain (alongside issuer signature + revocation) and bridges via the issuer attestation. The gate does **binding verification** and never reads a disclosure, so an on-chain `sd_hash` recompute would seal data the gate discards — and the preimage (`issuer-JWT ~ disclosure… ~`, **3770 bytes** in the captured PID fixture) cannot fit a 1232-byte tx regardless. So the on-chain gate enforces six conditions (1–4, 6, 7); the verifier checks `sd_hash` as standard SD-JWT presentation validation. No use case here gates on a disclosed attribute on-chain (all bridge via the attestation), and the privacy-preserving way to do so is the V2 ZK track, which replaces `sd_hash` with a predicate proof. This resolves an internal inconsistency between this note's "feed the precompile only the KB-JWT bytes" architecture and its earlier condition-5 framing. _(Applied to this snapshot ahead of the canonical vault sync.)_
 
 ## 🔗 Related topics
 

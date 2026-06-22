@@ -26,14 +26,14 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 | **Total**            | 25 | 52 | |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
-Must-fail coverage (Phase 2): 0 / 8 negatives green.
+Must-fail coverage (Phase 2): 0 / 7 on-chain negatives green (+ the off-chain claim-swap rejection at the verifier).
 Run `pnpm progress` (or `bash scripts/progress.sh`) for live counts.
 
 ## Phases
 
 - [x] **[Phase 0 — Hello world](phase-0-hello-world.md)** · hand-rolled ES256 verified by the precompile on litesvm + validator; tampered/high-S provably fail.
 - [x] **[Phase 1 — Tracer bullet](phase-1-tracer-bullet.md)** · a real Credo-emitted SD-JWT VC KB-JWT gates a Solana action end-to-end. _Kills the #1 integration risk._
-- [ ] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer / sd_hash all provably fail; full real flow. _THE reusable artifact._
+- [ ] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer all provably fail on-chain; claim-swap (`sd_hash`) fails off-chain at the verifier; full real flow. _THE reusable artifact._
 - [ ] **[Phase 3 — Showcase](phase-3-showcase.md)** · scripted human-authorization-for-agents policy agent + CLI + minimal web viz.
 - [ ] **[Phase 4 — Real phone wallet + funding](phase-4-real-phone-wallet.md)** · France Identité / EasyPID; stretch EVM adapter; Superteam/Colosseum.
 
@@ -43,7 +43,9 @@ A transaction passes **IFF** (KB-JWT P-256 sig valid **AND** its `nonce` re-deri
 bound Solana signer + action **AND** nonce fresh/unconsumed **AND** not expired **AND**
 `aud` == verifier **AND** `sd_hash` matches **AND** issuer attested-trusted), and provably
 **fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience, unknown-issuer.
-Hitting this de-risks ~80% of every idea in the design note.
+The on-chain gate enforces six of these (1–4, 6, 7); `sd_hash` is verified **off-chain by the
+verifier** (ADR-0006), so the claim-swap negative is an off-chain/e2e check. Hitting this de-risks
+~80% of every idea in the design note.
 
 ## Toolchain (pinned, validated 2026-06-20)
 

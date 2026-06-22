@@ -31,8 +31,8 @@ eudi-solana/
 ├── programs/eudi-gate/        ON-CHAIN — the Anchor program (Rust)
 │   └── src/{lib,error}.rs       gate entrypoints + typed GateError; introspects the precompile
 ├── tests/gate/                ON-CHAIN TESTS — Rust litesvm suite (PRIMARY acceptance gate)
-│   └── tests/phase0_*.rs        runs the real secp256r1 precompile in-process; all 7 gate
-│                                conditions + every must-fail case prove out here
+│   └── tests/phase0_*.rs        runs the real secp256r1 precompile in-process; the on-chain gate
+│                                conditions + every on-chain must-fail case prove out here
 │
 ├── packages/                  OFF-CHAIN — TypeScript workspace (pnpm), one package per concern
 │   ├── proof-core/              chain-agnostic types + ports ONLY (zero chain/crypto deps)

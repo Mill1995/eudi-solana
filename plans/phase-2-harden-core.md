@@ -9,8 +9,12 @@ reusable artifact.
 
 **Acceptance gate (P2-T20) = the design note's success benchmark:** a tx passes **IFF** all 7
 conditions hold, and provably **fails** on replay, wrong-signer, stale-nonce, expired, wrong-audience,
-unknown-issuer (+ `sd_hash` mismatch, + the Phase-0 tamper/high-S re-run). Hitting this de-risks ~80%
-of every idea in the design note.
+unknown-issuer (+ claim-swap, + the Phase-0 tamper/high-S re-run). The on-chain gate enforces **six**
+of the seven conditions (1–4, 6, 7); condition 5 (`sd_hash`) is verified **off-chain by the verifier**,
+where the SD-JWT spec places it — the gate does binding verification and never reads a disclosure
+(see [`../docs/plan/adr/0006-sd-hash-verified-off-chain.md`](../docs/plan/adr/0006-sd-hash-verified-off-chain.md)).
+So the on-chain must-fail set is **7 negatives**; the claim-swap negative is an off-chain/e2e check.
+Hitting this de-risks ~80% of every idea in the design note.
 
 > Each must-fail test asserts a **specific** `GateError` variant (see `programs/eudi-gate/src/error.rs`),
 > never "any failure". Layers: **L** litesvm · **T** vitest · **E** e2e vs validator + verifier container.
@@ -46,10 +50,18 @@ of every idea in the design note.
   - **Acceptance:** a proof whose `aud` equals the verifier client_id is accepted.
   - **Depends on:** P1-T09 · **Type:** happy-path · **Status:** ✅ 2026-06-21 · `d3e11e4` — `verify_bound_presentation` enforces condition 4: after the signer check it requires the verified KB-JWT's `aud` to equal the configured `binding::VERIFIER_CLIENT_ID` via `assert_audience` (exact match — surrounding quotes pin the full value; fail-closed on a malformed payload → `AudienceMismatch`). `aud` is unbound (not in the commitment), so the expected value is TRUSTED program config (compile-time for the PoC verifier; an admin-set config PDA generalizes it — cf. P2-T06/T07), never a caller argument. `contains_nonce_claim` generalized to `contains_string_claim(key, value)`, reused for both nonce + aud. **L** `phase2_aud_ok` (host) accepts the exact client_id and rejects a prefix look-alike (`…example.evil.com`). GREEN: `cargo test --workspace` + `anchor build` + `cargo test -p gate-tests --features bpf-program` (the bpf happy tests' KB-JWTs source `aud` from `VERIFIER_CLIENT_ID`, so they stay green with condition 4 wired). e2e unchanged (CredoSigner audience == the client_id). Cross-verifier mismatch through the deployed gate = P2-T15.
 
-- [ ] **P2-T05** — `sd_hash` recomputed from disclosures + matched against the KB-JWT
-  - **Verifying test:** `tests/gate/tests/phase2_sdhash_ok.rs` (**L**)
-  - **Acceptance:** `sd_hash` equals the recomputed disclosure digest for the shown claims.
-  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+- [ ] **P2-T05** — `sd_hash` validated off-chain by the verifier (NOT on the gate)
+  - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**) — a valid presentation's
+    `sd_hash` recomputes to the disclosure digest and the verifier accepts it.
+  - **Acceptance:** the verifier confirms `sd_hash` for the shown claims as part of standard SD-JWT
+    presentation validation; the on-chain gate does NOT recompute it.
+  - **Resolved (2026-06-22):** `sd_hash` seals disclosure *content*, which is the verifier's hemisphere
+    under Option A — the gate does binding verification and never reads a disclosure, and the 3770-byte
+    preimage can't fit a 1232-byte tx anyway. Moved off-chain; resolves an inconsistency in the design
+    note. See [`../docs/plan/adr/0006-sd-hash-verified-off-chain.md`](../docs/plan/adr/0006-sd-hash-verified-off-chain.md).
+    Code follow-up (separate commit): remove the now-dead `GateError::SdHashMismatch` and correct the
+    "`sd_hash` arrives later" comments in `programs/eudi-gate/src/{lib.rs,binding.rs}`.
+  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
 - [ ] **P2-T06** — Trusted-issuer registry PDA: add / list / remove
   - **Verifying test:** `tests/gate/tests/phase2_issuer_registry.rs` (**L**)
@@ -72,10 +84,10 @@ of every idea in the design note.
   - **⚠ Blocked by [ISSUE-0003](ISSUES.md):** Credo 0.7 rejects the EUDI test issuer (cert SAN ≠ `iss`). Before coding, **re-test the live issuer** (may be fixed); if not, receive without in-wallet verify + verify the issuer off-chain (Option-A), and report the SAN/`iss` mismatch upstream. Deferred here from Phase 1 by user decision (2026-06-21).
   - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
-- [ ] **P2-T10** — Full happy-path: all 7 conditions true ⇒ tx accepted (the IFF-positive)
+- [ ] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)
   - **Verifying test:** `tests/gate/tests/phase2_happy_full.rs` (**L**)
-  - **Acceptance:** with valid sig + matching commitment + bound signer + fresh nonce + valid window + correct aud + matching sd_hash + attested issuer, the gate accepts.
-  - **Depends on:** P2-T02, P2-T03, P2-T04, P2-T05, P2-T07 · **Type:** happy-path · **Status:**
+  - **Acceptance:** with valid sig + matching commitment + bound signer + fresh nonce + valid window + correct aud + attested issuer, the gate accepts. (`sd_hash` is validated off-chain by the verifier — P2-T05 — not here.)
+  - **Depends on:** P2-T02, P2-T03, P2-T04, P2-T07 · **Type:** happy-path · **Status:**
 
 ## Must-fail cases (the headline gate)
 
@@ -109,10 +121,12 @@ of every idea in the design note.
   - **Acceptance:** a holder key with no `IssuerAttestation`/registry entry reverts with `UntrustedIssuer`.
   - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
 
-- [ ] **P2-T17** — `sd_hash` mismatch (claim-swap) must fail → `GateError::SdHashMismatch`
-  - **Verifying test:** `tests/gate/tests/phase2_wrong_sd_hash.rs` (**L**)
-  - **Acceptance:** disclosures tampered under a valid signature revert with `SdHashMismatch`.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+- [ ] **P2-T17** — Claim-swap (`sd_hash` mismatch) must fail at the verifier (off-chain)
+  - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**) — a presentation with a disclosure tampered
+    under a valid KB-JWT signature is rejected by the verifier.
+  - **Acceptance:** the off-chain verifier rejects the tampered presentation (`sd_hash` no longer matches),
+    so no valid gate tx is ever assembled. NOT a `GateError` — the gate never reads disclosures (ADR-0006).
+  - **Depends on:** P2-T08, P2-T10 · **Type:** must-fail · **Status:**
 
 - [ ] **P2-T18** — Phase-0 tamper + high-S re-run under the full gate (parity)
   - **Verifying test:** `tests/gate/tests/phase2_tamper_high_s_parity.rs` (**L**)
@@ -126,6 +140,6 @@ of every idea in the design note.
 
 - [ ] **P2-T20** — Phase-2 acceptance gate (= the success benchmark)
   - **Verifying test:** all `tests/gate/tests/phase2_*` + `phase0` negatives + `phase2.e2e` green
-  - **Acceptance:** the IFF holds — positive passes AND all 8 negatives provably fail. Recorded verbatim in the Status note; reported to the user before Phase 3.
+  - **Acceptance:** the IFF holds — positive passes AND all negatives provably fail: 7 on-chain (litesvm) plus the off-chain claim-swap rejection at the verifier (P2-T17). Recorded verbatim in the Status note; reported to the user before Phase 3.
   - **Depends on:** P2-T11, P2-T12, P2-T13, P2-T14, P2-T15, P2-T16, P2-T17, P2-T18, P2-T19
   - **Type:** gate · **Status:**

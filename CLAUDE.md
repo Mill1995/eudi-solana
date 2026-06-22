@@ -53,11 +53,14 @@ tests need only `rustc`/`cargo`; the Solana CLI + Anchor are required only for `
 **The binding mechanic.** The anti-replay/key-binding commitment is folded into the OpenID4VP `nonce`
 the wallet copies verbatim into its SD-JWT VC Key-Binding JWT (KB-JWT):
 `nonce = base64url_nopad(SHA-256(domain ‖ solana_pubkey ‖ action ‖ freshness ‖ expiry))`
-(exact layout: `docs/protocol/nonce-commitment.md`). The on-chain gate passes **iff all 7** hold:
-precompile-verified KB-JWT P-256 sig · commitment re-derives to the signed nonce · bound pubkey == the
-tx's Ed25519 signer · `aud` == verifier · `sd_hash` matches disclosures · nonce PDA unconsumed & within
-`iat…expiry` · issuer attested-trusted. It must provably FAIL on replay/wrong-signer/stale/expired/
-wrong-aud/unknown-issuer (the Phase-2 benchmark in `plans/ROADMAP.md`).
+(exact layout: `docs/protocol/nonce-commitment.md`). The on-chain gate enforces **6 of the 7**
+conditions: precompile-verified KB-JWT P-256 sig · commitment re-derives to the signed nonce · bound
+pubkey == the tx's Ed25519 signer · `aud` == verifier · nonce PDA unconsumed & within `iat…expiry` ·
+issuer attested-trusted. Condition 5 — `sd_hash` matches disclosures — is verified **off-chain by the
+verifier** (the gate does binding verification and never reads a disclosure; see
+`docs/plan/adr/0006-sd-hash-verified-off-chain.md`). It must provably FAIL on replay/wrong-signer/
+stale/expired/wrong-aud/unknown-issuer on-chain, and on claim-swap off-chain at the verifier (the
+Phase-2 benchmark in `plans/ROADMAP.md`).
 
 **Precompiles are not CPI-callable.** The gating program cannot call the secp256r1 precompile and read a
 result; verification is enforced at the *transaction* level. So the program **introspects** the sibling
@@ -83,9 +86,10 @@ rewrite; the parallel `@eudi/adapter-contract` for chains (Solana → EVM) is a 
 suite when the EVM adapter lands (Phase 4) (`docs/protocol/proof-envelope.md`).
 
 **Test layers.** Rust **litesvm** (`tests/gate/tests/*.rs`) is the PRIMARY gate — it runs the real
-secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::all_enabled()`); all 7
-conditions and all must-fail cases live here. One TS vitest **e2e per phase** (`e2e/`) checks
-real-validator parity. TS **unit/contract** tests cover off-chain logic.
+secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::all_enabled()`); the 6
+on-chain conditions and 7 on-chain must-fail cases live here (`sd_hash`/claim-swap is verified
+off-chain — ADR-0006). One TS vitest **e2e per phase** (`e2e/`) checks real-validator parity. TS
+**unit/contract** tests cover off-chain logic.
 
 **Where new code goes** (full file map: README "Repository structure"):
 - On-chain instruction → `programs/eudi-gate/src/instructions/` + a typed `GateError` variant; its test

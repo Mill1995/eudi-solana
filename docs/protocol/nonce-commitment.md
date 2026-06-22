@@ -27,14 +27,18 @@ The verifier stores `{freshness_random, solana_pubkey, action, expiry}` server-s
 transaction, and passes `nonce_string` as the OpenID4VP `nonce`. The wallet signs a KB-JWT
 `{ nonce: nonce_string, aud, iat, sd_hash }` (ES256 / P-256).
 
-On-chain the gate accepts **iff all** hold (the Phase-2 benchmark):
+The system accepts **iff all 7** hold (the Phase-2 benchmark). The on-chain gate enforces six of
+them (1–4, 6, 7); condition 5 (`sd_hash`) is verified **off-chain by the verifier** — the gate does
+binding verification and never reads a disclosure (see
+[`../plan/adr/0006-sd-hash-verified-off-chain.md`](../plan/adr/0006-sd-hash-verified-off-chain.md)):
 
 1. the precompile verified the KB-JWT P-256 signature (ES256, not Ed25519);
 2. the commitment re-derived from the *claimed* `solana_pubkey` + stored `freshness_random` +
    `action` + `expiry` equals the signed `nonce`;
 3. the bound `solana_pubkey` equals the tx's actual Ed25519 signer;
 4. `aud` equals the verifier `client_id` (stops cross-verifier replay);
-5. `sd_hash` matches the disclosures shown (stops claim-swapping under a valid signature);
+5. **(off-chain, verifier)** `sd_hash` matches the disclosures shown (stops claim-swapping under a
+   valid signature) — standard SD-JWT presentation validation, not an on-chain gate condition;
 6. the nonce PDA is unconsumed and `iat ≤ now < expiry`;
 7. the holder key is attested as rooted in a trusted issuer (Option A).
 
