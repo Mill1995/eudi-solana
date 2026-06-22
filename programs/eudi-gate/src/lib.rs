@@ -20,7 +20,11 @@ pub mod binding;
 pub mod commitment;
 pub mod error;
 pub mod introspection;
+pub mod issuer;
 pub mod nonce;
+
+use crate::error::GateError;
+use crate::issuer::{IssuerAttestation, IssuerRegistry};
 
 // Program id derived from the eudi-gate keypair (target/deploy/eudi_gate-keypair.json), written
 // here and into Anchor.toml by `anchor keys sync` on the first build (P1-T08).
@@ -31,8 +35,8 @@ declare_id!("2JSsvSRzKJG2t6aW5rjd2fjYZfkiCRtrYKiYsi98CsKS");
 pub mod eudi_gate {
     use super::*;
 
-    /// No-op health check. Remaining instructions (register_issuer, attest_issuer_chain,
-    /// consume_nonce) arrive in Phase 2.
+    /// No-op health check, retained from the Phase-0 skeleton. Nonce consumption now lives inside
+    /// [`eudi_gate::verify_bound_presentation`]; the trusted-issuer registry instructions are below.
     pub fn health(_ctx: Context<Health>) -> Result<()> {
         Ok(())
     }
@@ -78,6 +82,31 @@ pub mod eudi_gate {
         )?;
         Ok(())
     }
+
+    /// Initialize the singleton trusted-issuer registry, recording the signer as its admin (Option
+    /// A, gate condition 7). The admin alone may add or remove trusted-issuer attestations.
+    pub fn init_issuer_registry(ctx: Context<InitIssuerRegistry>) -> Result<()> {
+        let registry = &mut ctx.accounts.registry;
+        registry.admin = ctx.accounts.admin.key();
+        registry.bump = ctx.bumps.registry;
+        Ok(())
+    }
+
+    /// Record a trusted issuer by creating its attestation PDA — the issuer's signature and
+    /// revocation having been verified off-chain (Option A). Admin-only: the registry's
+    /// `has_one = admin` reverts a non-admin with [`GateError::UnauthorizedRegistryAdmin`].
+    pub fn add_trusted_issuer(ctx: Context<AddTrustedIssuer>, issuer: Pubkey) -> Result<()> {
+        let attestation = &mut ctx.accounts.attestation;
+        attestation.issuer = issuer;
+        attestation.bump = ctx.bumps.attestation;
+        Ok(())
+    }
+
+    /// Revoke a trusted issuer by closing its attestation PDA (rent returned to the admin).
+    /// Admin-only via the registry's `has_one = admin`; the `close` constraint does the work.
+    pub fn remove_trusted_issuer(_ctx: Context<RemoveTrustedIssuer>) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Accounts for the no-op [`eudi_gate::health`] entrypoint.
@@ -112,4 +141,74 @@ pub struct VerifyBoundPresentation<'info> {
     pub nonce: UncheckedAccount<'info>,
     /// The System Program, invoked to create the nonce account (signed by the PDA).
     pub system_program: Program<'info, System>,
+}
+
+/// Accounts for [`eudi_gate::init_issuer_registry`].
+#[derive(Accounts)]
+pub struct InitIssuerRegistry<'info> {
+    /// The admin authority: signs, pays the registry rent, and is recorded as the registry admin.
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    /// The singleton registry config PDA, created here.
+    #[account(
+        init,
+        payer = admin,
+        space = IssuerRegistry::SIZE,
+        seeds = [issuer::ISSUER_REGISTRY_SEED],
+        bump,
+    )]
+    pub registry: Account<'info, IssuerRegistry>,
+    /// The System Program, invoked to create the registry account.
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts for [`eudi_gate::add_trusted_issuer`].
+#[derive(Accounts)]
+#[instruction(issuer: Pubkey)]
+pub struct AddTrustedIssuer<'info> {
+    /// Must be the registry admin (`has_one`); signs and funds the attestation rent.
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    /// The registry config, gating this instruction to its admin.
+    #[account(
+        seeds = [issuer::ISSUER_REGISTRY_SEED],
+        bump = registry.bump,
+        has_one = admin @ GateError::UnauthorizedRegistryAdmin,
+    )]
+    pub registry: Account<'info, IssuerRegistry>,
+    /// The per-issuer attestation PDA, created here — its existence marks the issuer trusted.
+    #[account(
+        init,
+        payer = admin,
+        space = IssuerAttestation::SIZE,
+        seeds = [issuer::ISSUER_ATTESTATION_SEED, issuer.as_ref()],
+        bump,
+    )]
+    pub attestation: Account<'info, IssuerAttestation>,
+    /// The System Program, invoked to create the attestation account.
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts for [`eudi_gate::remove_trusted_issuer`].
+#[derive(Accounts)]
+pub struct RemoveTrustedIssuer<'info> {
+    /// Must be the registry admin (`has_one`); receives the closed account's rent.
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    /// The registry config, gating this instruction to its admin.
+    #[account(
+        seeds = [issuer::ISSUER_REGISTRY_SEED],
+        bump = registry.bump,
+        has_one = admin @ GateError::UnauthorizedRegistryAdmin,
+    )]
+    pub registry: Account<'info, IssuerRegistry>,
+    /// The attestation to revoke; `close` returns its rent to the admin. The self-referential seeds
+    /// verify it is the canonical PDA for its stored issuer.
+    #[account(
+        mut,
+        close = admin,
+        seeds = [issuer::ISSUER_ATTESTATION_SEED, attestation.issuer.as_ref()],
+        bump = attestation.bump,
+    )]
+    pub attestation: Account<'info, IssuerAttestation>,
 }

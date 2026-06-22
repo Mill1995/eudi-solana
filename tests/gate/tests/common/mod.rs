@@ -15,8 +15,12 @@ use gate_tests::{sign_low_s, svm_with_precompiles, test_pubkey};
 use litesvm::LiteSVM;
 use solana_clock::Clock;
 use solana_instruction::{AccountMeta, Instruction};
+use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
 use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
+use solana_signer::Signer as _;
+use solana_transaction::Transaction;
+use solana_transaction_error::TransactionError;
 
 pub const ACTION_TAG: [u8; 32] = [0xA1u8; 32];
 pub const FRESHNESS: [u8; 32] = [0xF0u8; 32];
@@ -148,4 +152,86 @@ pub fn gate_loaded_svm() -> LiteSVM {
         .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
     set_unix_timestamp(&mut svm, TEST_NOW);
     svm
+}
+
+/// `GateError::UnauthorizedRegistryAdmin` is the 10th `#[error_code]` variant (index 9), so Anchor
+/// offsets its custom code to 6009.
+pub const UNAUTHORIZED_ADMIN_CODE: u32 = 6009;
+
+/// The trusted-issuer registry singleton PDA, rebuilt as the tx-path `solana_pubkey::Pubkey`.
+pub fn registry_pda() -> Pubkey {
+    Pubkey::new_from_array(eudi_gate::issuer::derive_registry_pda().0.to_bytes())
+}
+
+/// The attestation PDA for a 32-byte issuer identifier, rebuilt as the tx-path `solana_pubkey::Pubkey`.
+pub fn attestation_pda(issuer: &[u8; 32]) -> Pubkey {
+    let anchor_issuer = anchor_lang::prelude::Pubkey::new_from_array(*issuer);
+    Pubkey::new_from_array(
+        eudi_gate::issuer::derive_attestation_pda(&anchor_issuer)
+            .0
+            .to_bytes(),
+    )
+}
+
+/// `init_issuer_registry` ix: the admin (signer + payer) creates the registry singleton. Account
+/// order mirrors the `InitIssuerRegistry` context (admin, registry, system_program).
+pub fn init_registry_ix(admin: &Pubkey) -> Instruction {
+    let data = eudi_gate::instruction::InitIssuerRegistry {}.data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new(registry_pda(), false),
+            AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+        ],
+    )
+}
+
+/// `add_trusted_issuer(issuer)` ix. Account order mirrors the `AddTrustedIssuer` context (admin,
+/// registry, attestation, system_program); the ix data carries the issuer identifier.
+pub fn add_issuer_ix(admin: &Pubkey, issuer: &[u8; 32]) -> Instruction {
+    let data = eudi_gate::instruction::AddTrustedIssuer {
+        issuer: anchor_lang::prelude::Pubkey::new_from_array(*issuer),
+    }
+    .data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new_readonly(registry_pda(), false),
+            AccountMeta::new(attestation_pda(issuer), false),
+            AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+        ],
+    )
+}
+
+/// `remove_trusted_issuer` ix. Account order mirrors the `RemoveTrustedIssuer` context (admin,
+/// registry, attestation); the attestation is closed back to the admin.
+pub fn remove_issuer_ix(admin: &Pubkey, issuer: &[u8; 32]) -> Instruction {
+    let data = eudi_gate::instruction::RemoveTrustedIssuer {}.data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new_readonly(registry_pda(), false),
+            AccountMeta::new(attestation_pda(issuer), false),
+        ],
+    )
+}
+
+/// Sign + send a transaction whose fee payer is the first signer; return the raw `TransactionError`
+/// on failure so a must-fail test can assert a SPECIFIC custom code (e.g. `UNAUTHORIZED_ADMIN_CODE`).
+pub fn send_signed(
+    svm: &mut LiteSVM,
+    ixs: &[Instruction],
+    signers: &[&Keypair],
+) -> Result<(), TransactionError> {
+    let payer = signers[0].pubkey();
+    let tx = Transaction::new_signed_with_payer(ixs, Some(&payer), signers, svm.latest_blockhash());
+    svm.send_transaction(tx)
+        .map(|_| ())
+        .map_err(|failure| failure.err)
 }

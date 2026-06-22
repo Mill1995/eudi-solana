@@ -77,9 +77,23 @@ Hitting this de-risks ~80% of every idea in the design note.
     container — the verifier validates the live presentation incl. `sd_hash`.
 
 - [ ] **P2-T06** — Trusted-issuer registry PDA: add / list / remove
-  - **Verifying test:** `tests/gate/tests/phase2_issuer_registry.rs` (**L**)
+  - **Verifying test:** `tests/gate/tests/phase2_issuer_registry.rs` (**L**, host derivation + `bpf-program` CRUD)
   - **Acceptance:** the registry stores and looks up a trusted issuer key under admin authority.
-  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:** ⏳ 2026-06-22 · _awaiting bpf run_ —
+    `eudi_gate::issuer` adds the registry: a singleton `IssuerRegistry` PDA (`[b"issuer_registry"]`)
+    storing the admin, and per-issuer `IssuerAttestation` PDAs (`[b"issuer_attestation", issuer]`)
+    whose existence (program-owned) marks an issuer trusted — an O(1) lookup-by-address reused by
+    P2-T07's gate check. Three admin-gated instructions: `init_issuer_registry`, `add_trusted_issuer`
+    (inits the attestation), `remove_trusted_issuer` (closes it, rent to admin); the registry's
+    `has_one = admin` reverts a non-admin with the new `GateError::UnauthorizedRegistryAdmin`
+    (Custom 6009, appended last to preserve codes). `phase2_issuer_registry.rs` pins the PDA
+    derivation scheme (5 host tests, default `cargo test --workspace`); its `crud` module (bpf) drives
+    admin add → look up (deserialize the stored issuer) → remove, plus the non-admin rejection.
+    **In-sandbox GREEN:** `cargo test --workspace` (5 host) + clippy `--all-targets --all-features
+    -D warnings` + fmt + deny + `cargo test -p gate-tests --features bpf-program --no-run` (bpf
+    compiles). The CRUD acceptance runs the deployed program → confirm with `anchor build` +
+    `cargo test -p gate-tests --features bpf-program`, then tick. (List = off-chain `getProgramAccounts`
+    over `IssuerAttestation`, not an on-chain instruction.)
 
 - [ ] **P2-T07** — Off-chain-verified issuer attestation PDA (Option A) asserted on-chain
   - **Verifying test:** `tests/gate/tests/phase2_issuer_attestation.rs` (**L**)

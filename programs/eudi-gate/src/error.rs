@@ -38,7 +38,10 @@ pub enum GateError {
     #[msg("Missing or malformed secp256r1 precompile instruction")]
     PrecompileIntrospectionFailed,
     /// The provided nonce account is not the PDA derived from this presentation's commitment.
-    /// Appended last so the existing variants keep their Anchor custom error codes.
     #[msg("Nonce account is not the expected commitment PDA")]
     NoncePdaMismatch,
+    /// The signer is not the trusted-issuer registry admin authorized to add/remove issuers.
+    /// New variants are appended here so the existing ones keep their Anchor custom error codes.
+    #[msg("Signer is not the trusted-issuer registry admin")]
+    UnauthorizedRegistryAdmin,
 }
