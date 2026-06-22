@@ -50,7 +50,7 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Acceptance:** a proof whose `aud` equals the verifier client_id is accepted.
   - **Depends on:** P1-T09 · **Type:** happy-path · **Status:** ✅ 2026-06-21 · `d3e11e4` — `verify_bound_presentation` enforces condition 4: after the signer check it requires the verified KB-JWT's `aud` to equal the configured `binding::VERIFIER_CLIENT_ID` via `assert_audience` (exact match — surrounding quotes pin the full value; fail-closed on a malformed payload → `AudienceMismatch`). `aud` is unbound (not in the commitment), so the expected value is TRUSTED program config (compile-time for the PoC verifier; an admin-set config PDA generalizes it — cf. P2-T06/T07), never a caller argument. `contains_nonce_claim` generalized to `contains_string_claim(key, value)`, reused for both nonce + aud. **L** `phase2_aud_ok` (host) accepts the exact client_id and rejects a prefix look-alike (`…example.evil.com`). GREEN: `cargo test --workspace` + `anchor build` + `cargo test -p gate-tests --features bpf-program` (the bpf happy tests' KB-JWTs source `aud` from `VERIFIER_CLIENT_ID`, so they stay green with condition 4 wired). e2e unchanged (CredoSigner audience == the client_id). Cross-verifier mismatch through the deployed gate = P2-T15.
 
-- [ ] **P2-T05** — `sd_hash` validated off-chain by the verifier (NOT on the gate)
+- [x] **P2-T05** — `sd_hash` validated off-chain by the verifier (NOT on the gate)
   - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**) — a valid presentation's
     `sd_hash` recomputes to the disclosure digest and the verifier accepts it.
   - **Acceptance:** the verifier confirms `sd_hash` for the shown claims as part of standard SD-JWT
@@ -63,7 +63,18 @@ Hitting this de-risks ~80% of every idea in the design note.
     `GateError::SdHashMismatch` and repointed the "`sd_hash` arrives later" comments in
     `programs/eudi-gate/src/{lib.rs,binding.rs}`. The off-chain verifier check itself is the open part
     of this task (awaits P2-T08).
-  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
+  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:** ✅ 2026-06-22 · _e2e green (user-run)_
+    — off-chain check: `recomputeSdHash` (`@eudi/signer-credo/sd-hash.ts`) recomputes `sd_hash` per
+    draft-ietf-oauth-selective-disclosure-jwt §4.3.1 (SHA-256 of `<issuer-jwt>~<disclosure>…~`
+    base64url-nopad, KB-JWT excluded); `presentOverChallenge` gained an optional `presentationFrame`
+    so the holder discloses the DCQL-requested claims (the set `sd_hash` seals).
+    `phase2-verifier-flow.e2e.spec.ts` asserts the verifier accepts the presentation — its standard
+    SD-JWT validation includes `sd_hash` — AND independently recomputes `sd_hash` == the KB-JWT claim.
+    The gate is untouched (no `sd_hash` logic; dead `SdHashMismatch` removed in `728c8c2`).
+    `sd-hash-recompute.spec.ts` proves the recompute against REAL Credo presentations (zero-disclosure
+    ⇒ `<issuer-jwt>~`, two-disclosure, tamper-sensitivity). **E GREEN (user-run 2026-06-22):** the full
+    e2e suite (phase0+phase1+phase2, 5 tests) passes on a real `solana-test-validator` + the verifier
+    container — the verifier validates the live presentation incl. `sd_hash`.
 
 - [ ] **P2-T06** — Trusted-issuer registry PDA: add / list / remove
   - **Verifying test:** `tests/gate/tests/phase2_issuer_registry.rs` (**L**)
@@ -75,10 +86,26 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Acceptance:** an attested-trusted issuer (issuer sig/revocation verified off-chain, bridged by a custom PDA) passes the on-chain registry check.
   - **Depends on:** P2-T06 · **Type:** happy-path · **Status:**
 
-- [ ] **P2-T08** — Self-hosted verifier wired to the Credo holder (real protocol flow)
+- [x] **P2-T08** — Self-hosted verifier wired to the Credo holder (real protocol flow)
   - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**)
   - **Acceptance:** `POST /ui/presentations` with the freshness-folded nonce drives a full holder↔verifier presentation exchange against the `docker compose` verifier.
-  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:**
+  - **Depends on:** P1-T09 · **Type:** happy-path · **Status:** ✅ 2026-06-22 · _e2e green (user-run)_ —
+    implemented `@eudi/verifier-client`, a crypto-free typed wrapper over the v0.6.5 verifier's
+    OpenID4VP 1.0 / DCQL REST API: initiate (`POST /ui/presentations`, commitment as `nonce`,
+    `jar_mode=by_value` → decode the request object for `response_uri`/`state`/`nonce`), submit
+    (`POST /wallet/direct_post/{requestId}`, DCQL `vp_token = {pid:[presentation]}`), poll
+    (`GET /ui/presentations/{transactionId}` with backoff). `phase2-verifier-flow.e2e.spec.ts` drives
+    the full holder↔verifier exchange and asserts the verifier echoes the nonce, emits
+    `client_id == VERIFIER_CLIENT_ID` (gate condition 4), and round-trips the presentation verbatim.
+    `docker-compose.yml` pinned to `v0.6.5@sha256:9068…a0f` (digest verified via `docker buildx
+    imagetools inspect`), client_id set to the gate constant via the `pre-registered` scheme, stale
+    `AUTHORIZATIONSIGNEDRESPONSEALG` env removed. Flow + the aud/client_id design decision documented
+    in `docs/protocol/verifier-flow.md`; API contract verified against the v0.6.5 source
+    (InitTransaction/WalletApi/GetWalletResponse.kt). Host port defaults to 8081 (`VERIFIER_HOST_PORT`
+    overridable) since host 8080 often clashes. **In-sandbox GREEN:** tsc + oxlint + oxfmt + vitest
+    (14 files·80 tests, incl. 7 verifier-client units mocking `fetch`, +400/empty-body poll guards from
+    the adversarial review). **E GREEN (user-run 2026-06-22):** `docker compose up -d verifier` +
+    `pnpm --filter @eudi/e2e test` → the full e2e suite (5 tests) passes on a real validator + verifier.
 
 - [ ] **P2-T09** — Real credential from issuer.eudiw.dev flows through the full pipeline
   - **Verifying test:** `e2e/test/phase2-real-credential.e2e.spec.ts` (**E**)

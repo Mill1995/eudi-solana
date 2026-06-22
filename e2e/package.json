@@ -12,6 +12,7 @@
     "@eudi/proof-core": "workspace:*",
     "@eudi/signer-credo": "workspace:*",
     "@eudi/signer-mock": "workspace:*",
+    "@eudi/verifier-client": "workspace:*",
     "@solana/web3.js": "1.98.4"
   },
   "devDependencies": {

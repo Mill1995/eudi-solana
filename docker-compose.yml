@@ -1,19 +1,34 @@
 # Self-hosted EUDI verifier (used from Phase 2 onward).
-# The verifier's `POST /ui/presentations` accepts a caller-supplied `nonce`, which is
-# the injection point for the Solana binding commitment (see docs/protocol/nonce-commitment.md).
+# The verifier's `POST /ui/presentations` accepts a caller-supplied `nonce`, the injection point
+# for the Solana binding commitment (see docs/protocol/nonce-commitment.md). The full relying-party
+# flow this drives is documented in docs/protocol/verifier-flow.md and exercised by
+# e2e/test/phase2-verifier-flow.e2e.spec.ts (P2-T08, P2-T05).
 #
-# NOTE: pin `image` to a digest (@sha256:...) before Phase 2 work begins — supply-chain
-# policy. The tag below is a placeholder to confirm/replace at that point.
+# Image is pinned to a digest (supply-chain policy). v0.6.5 is the highest published tag on this
+# package; the digest below was resolved with `docker buildx imagetools inspect`. Re-verify after a
+# bump: `docker buildx imagetools inspect <image>:<tag>`.
 services:
   verifier:
-    image: ghcr.io/eu-digital-identity-wallet/eudi-srv-web-verifier-endpoint-23220-4-kt:latest
+    image: ghcr.io/eu-digital-identity-wallet/eudi-srv-web-verifier-endpoint-23220-4-kt:v0.6.5@sha256:9068a7a8f71c333612a968c15e7b307290ccfe52bea962774ceb9493bfb98a0f
     container_name: eudi-verifier
+    # Host port defaults to 8081 (host 8080 commonly clashes with another container); the SAME
+    # value drives VERIFIER_PUBLICURL below so the wallet-facing response_uri always matches the
+    # reachable port. The container still listens on 8080 internally. To pick another free port:
+    #   VERIFIER_HOST_PORT=9000 docker compose up -d verifier
+    # then point the e2e at it: VERIFIER_BASE_URL=http://localhost:9000 pnpm --filter @eudi/e2e test
     ports:
-      - "8080:8080"
+      - "${VERIFIER_HOST_PORT:-8081}:8080"
     environment:
-      # Public base URL the wallet is redirected to; override for your host.
-      VERIFIER_PUBLICURL: "http://localhost:8080"
-      VERIFIER_CLIENTMETADATA_AUTHORIZATIONSIGNEDRESPONSEALG: "ES256"
+      # Public base URL the wallet reaches request_uri/response_uri on — MUST equal the host port.
+      VERIFIER_PUBLICURL: "http://localhost:${VERIFIER_HOST_PORT:-8081}"
+      # client_id == the KB-JWT `aud` the on-chain gate accepts (programs/eudi-gate/src/binding.rs
+      # VERIFIER_CLIENT_ID). The `pre-registered` scheme emits originalClientId verbatim with no
+      # `scheme:` prefix, so client_id is exactly this bare URL (x509_* schemes cannot be a bare URL).
+      VERIFIER_CLIENTIDPREFIX: "pre-registered"
+      VERIFIER_ORIGINALCLIENTID: "https://verifier.eudi.example"
+      # Advertise SD-JWT VC key binding over ES256 (the holder's P-256 device key). Default is ES256;
+      # set explicitly so a default change can't silently break the flow.
+      VERIFIER_CLIENTMETADATA_VPFORMATS_SDJWTVC_KBJWTALGORITHMS: "ES256"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/"]
       interval: 10s

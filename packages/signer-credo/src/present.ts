@@ -1,3 +1,5 @@
+import type { IPresentationFrame } from "@credo-ts/core";
+
 import type { CredoHolder } from "./credo-holder";
 
 /** Inputs to {@link presentOverChallenge}. */
@@ -16,6 +18,13 @@ export interface PresentOverChallengeOptions {
   readonly audience: string;
   /** KB-JWT issued-at, in unix seconds. */
   readonly issuedAt: number;
+  /**
+   * Which claims to selectively disclose (e.g. `{ family_name: true, given_name: true }`).
+   * Defaults to `{}` — no disclosures, a bare binding proof the on-chain gate accepts. A live
+   * verifier flow discloses the claims its DCQL query requests; the disclosures shown are what
+   * `sd_hash` seals (see {@link recomputeSdHash}).
+   */
+  readonly presentationFrame?: IPresentationFrame;
 }
 
 /**
@@ -37,7 +46,7 @@ export function presentOverChallenge(options: PresentOverChallengeOptions): Prom
   sdJwtVc.kmsKeyId = holder.keyId;
   return holder.agent.sdJwtVc.present({
     sdJwtVc,
-    presentationFrame: {},
+    presentationFrame: options.presentationFrame ?? {},
     verifierMetadata: { audience, nonce: challenge, issuedAt },
   });
 }
