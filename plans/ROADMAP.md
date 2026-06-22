@@ -20,10 +20,10 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 |-------|------|-------|----------|
 | 0 — Hello world      | 11 | 11 | ☑ |
 | 1 — Tracer bullet    | 9 | 9  | ☑ |
-| 2 — Harden the core  | 7 | 21 | ☐ |
+| 2 — Harden the core  | 8 | 21 | ☐ |
 | 3 — Showcase         | 0 | 5  | ☐ |
 | 4 — Real phone wallet| 0 | 6  | ☐ |
-| **Total**            | 27 | 52 | |
+| **Total**            | 28 | 52 | |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
 Must-fail coverage (Phase 2): 0 / 7 on-chain negatives green (+ the off-chain claim-swap rejection at the verifier).
