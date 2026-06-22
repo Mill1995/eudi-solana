@@ -59,8 +59,10 @@ Hitting this de-risks ~80% of every idea in the design note.
     under Option A — the gate does binding verification and never reads a disclosure, and the 3770-byte
     preimage can't fit a 1232-byte tx anyway. Moved off-chain; resolves an inconsistency in the design
     note. See [`../docs/plan/adr/0006-sd-hash-verified-off-chain.md`](../docs/plan/adr/0006-sd-hash-verified-off-chain.md).
-    Code follow-up (separate commit): remove the now-dead `GateError::SdHashMismatch` and correct the
-    "`sd_hash` arrives later" comments in `programs/eudi-gate/src/{lib.rs,binding.rs}`.
+    Code follow-up — DONE (`728c8c2`, bpf-feature suite green): removed the now-dead
+    `GateError::SdHashMismatch` and repointed the "`sd_hash` arrives later" comments in
+    `programs/eudi-gate/src/{lib.rs,binding.rs}`. The off-chain verifier check itself is the open part
+    of this task (awaits P2-T08).
   - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
 - [ ] **P2-T06** — Trusted-issuer registry PDA: add / list / remove
