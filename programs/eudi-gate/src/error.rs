@@ -4,6 +4,9 @@
 //! failure"), so a guard can never be silently relaxed to "fails for some reason".
 //! Variants are introduced as the phases that need them land; they are declared here
 //! up front so the Phase-2 must-fail tests have a stable target to assert against.
+//!
+//! Gate condition 5 (`sd_hash`) has no variant here: it is verified off-chain by the
+//! verifier, not the gate (see docs/plan/adr/0006-sd-hash-verified-off-chain.md).
 
 use anchor_lang::prelude::*;
 
@@ -19,9 +22,6 @@ pub enum GateError {
     /// The KB-JWT `aud` does not equal the configured verifier client_id.
     #[msg("Audience does not match the configured verifier")]
     AudienceMismatch,
-    /// The `sd_hash` does not match the disclosed claims.
-    #[msg("sd_hash does not match the disclosures")]
-    SdHashMismatch,
     /// The nonce PDA has already been consumed (replay).
     #[msg("Nonce already consumed")]
     NonceConsumed,

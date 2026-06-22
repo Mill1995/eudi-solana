@@ -11,8 +11,9 @@
 //!
 //! The `iat ≤ now < expiry` validity window (condition 6's time bound) and the `aud` audience
 //! (condition 4) are also checked from the verified KB-JWT here ([`assert_within_validity_window`],
-//! [`assert_audience`]); the nonce PDA (condition 6's one-time use) lives in `crate::nonce`, and
-//! `sd_hash` + issuer trust arrive in later Phase-2 tasks.
+//! [`assert_audience`]); the nonce PDA (condition 6's one-time use) lives in `crate::nonce`. Condition
+//! 5 (`sd_hash`) is verified off-chain by the verifier, not here (ADR-0006); issuer trust (condition 7)
+//! arrives in a later Phase-2 task.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;

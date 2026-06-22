@@ -43,8 +43,9 @@ pub mod eudi_gate {
     /// actual Ed25519 signer. Fails with `GateError::CommitmentMismatch` or
     /// `GateError::SignerMismatch` respectively.
     ///
-    /// `sd_hash` (condition 5) and issuer trust (condition 7) are later Phase-2 conditions. Now
-    /// enforced: the commitment binding (2), signer binding (3), the `aud` audience (4, against the
+    /// Issuer trust (condition 7) is a later Phase-2 condition; condition 5 (`sd_hash`) is verified
+    /// off-chain by the verifier, never on-chain (docs/plan/adr/0006-sd-hash-verified-off-chain.md).
+    /// Now enforced: the commitment binding (2), signer binding (3), the `aud` audience (4, against the
     /// configured `VERIFIER_CLIENT_ID`), and condition 6 — the `iat ≤ now < expiry` window (against
     /// the on-chain clock) and the one-time nonce PDA (created-and-consumed).
     pub fn verify_bound_presentation(
