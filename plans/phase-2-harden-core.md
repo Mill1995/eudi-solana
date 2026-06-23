@@ -184,12 +184,12 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Acceptance:** a holder key with no `IssuerAttestation`/registry entry reverts with `UntrustedIssuer`.
   - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `8426dc9` · _bpf green_ — `phase2_unknown_issuer.rs`: a valid presentation from a holder with no `HolderBinding` PDA reverts with the specific `GateError::UntrustedIssuer` (Custom 6006) at the gate ix; the test also asserts the nonce PDA is left unconsumed, pinning that condition 7 precedes nonce consumption.
 
-- [ ] **P2-T17** — Claim-swap (`sd_hash` mismatch) must fail at the verifier (off-chain)
+- [x] **P2-T17** — Claim-swap (`sd_hash` mismatch) must fail at the verifier (off-chain)
   - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**) — a presentation with a disclosure tampered
     under a valid KB-JWT signature is rejected by the verifier.
   - **Acceptance:** the off-chain verifier rejects the tampered presentation (`sd_hash` no longer matches),
     so no valid gate tx is ever assembled. NOT a `GateError` — the gate never reads disclosures (ADR-0006).
-  - **Depends on:** P2-T08, P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T08, P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `4e1673a` · _e2e green (user-run)_ — `phase2.e2e.spec.ts`: a real PID presentation is built over a binding nonce, then one disclosure's value is swapped while the KB-JWT (its signature + `sd_hash` claim) is left byte-identical — a claim-swap under a valid signature. Asserted locally: the genuine presentation's `sd_hash` matches, but `recomputeSdHash(tampered)` no longer does (the forged disclosure's digest is also absent from the issuer JWT's `_sd`). The verifier then REJECTS it at the `direct_post` stage with a non-2xx `VerifierError` — `sd_hash` is the verifier's off-chain check (ADR-0006), the gate never reads disclosures. In-sandbox green: tsc + oxlint + oxfmt + vitest (e2e excluded, 80 tests); the claim-swap rejection itself runs against the docker verifier (`pnpm --filter @eudi/e2e exec vitest run phase2.e2e`).
 
 - [x] **P2-T18** — Phase-0 tamper + high-S re-run under the full gate (parity)
   - **Verifying test:** `tests/gate/tests/phase2_tamper_high_s_parity.rs` (**L**)
