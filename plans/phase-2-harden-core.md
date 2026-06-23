@@ -147,42 +147,42 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **⚠ Blocked by [ISSUE-0003](ISSUES.md):** Credo 0.7 rejects the EUDI test issuer (cert SAN ≠ `iss`). Before coding, **re-test the live issuer** (may be fixed); if not, receive without in-wallet verify + verify the issuer off-chain (Option-A), and report the SAN/`iss` mismatch upstream. Deferred here from Phase 1 by user decision (2026-06-21).
   - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
-- [ ] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)
+- [x] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)
   - **Verifying test:** `tests/gate/tests/phase2_happy_full.rs` (**L**)
   - **Acceptance:** with valid sig + matching commitment + bound signer + fresh nonce + valid window + correct aud + attested issuer, the gate accepts. (`sd_hash` is validated off-chain by the verifier — P2-T05 — not here.)
-  - **Depends on:** P2-T02, P2-T03, P2-T04, P2-T07 · **Type:** happy-path · **Status:**
+  - **Depends on:** P2-T02, P2-T03, P2-T04, P2-T07 · **Type:** happy-path · **Status:** ✅ 2026-06-23 · `1649c69` · _bpf green_ — `phase2_happy_full.rs` drives the real two-instruction tx against the deployed `eudi_gate.so`; the handler ACCEPTS a presentation satisfying all six on-chain conditions (1 precompile · 2 commitment · 3 signer · 4 aud · 6 window + fresh nonce · 7 attested issuer; condition 5 `sd_hash` is off-chain per ADR-0006) — the IFF-positive paired with the seven must-fail twins. Verified in-sandbox (litesvm vs the existing `.so`): `cargo test -p gate-tests --features bpf-program` → all 29 bpf cases green.
 
 ## Must-fail cases (the headline gate)
 
-- [ ] **P2-T11** — Replay of a consumed nonce must fail → `GateError::NonceConsumed`
+- [x] **P2-T11** — Replay of a consumed nonce must fail → `GateError::NonceConsumed`
   - **Verifying test:** `tests/gate/tests/phase2_replay.rs` (**L**)
   - **Acceptance:** 1st valid proof succeeds + consumes the nonce PDA; an identical 2nd proof reverts with the specific `NonceConsumed`.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `48743a2` · _bpf green_ — `phase2_replay.rs`: a replay of the same commitment re-derives the consumed nonce PDA and reverts with the specific `GateError::NonceConsumed` (Custom 6003) at the gate ix (index 1). The replay expires the blockhash so it is a distinct tx that reaches the handler (litesvm sigverify would otherwise drop a byte-identical tx as `AlreadyProcessed`). Also extends the shared bpf harness with the must-fail error-code consts + the `GateTxSpec` single-condition builder (`gate_instructions` delegates, byte-for-byte identical).
 
-- [ ] **P2-T12** — Wrong signer must fail → `GateError::SignerMismatch`
+- [x] **P2-T12** — Wrong signer must fail → `GateError::SignerMismatch`
   - **Verifying test:** `tests/gate/tests/phase2_wrong_signer.rs` (**L**)
   - **Acceptance:** a valid presentation submitted by a different Ed25519 signer reverts with `SignerMismatch`.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `db27da9` · _bpf green_ — `phase2_wrong_signer.rs`: a presentation bound to one account but co-signed by another reverts with the specific `GateError::SignerMismatch` (Custom 6000) at the gate ix, before the nonce is consumed (conditions 1–2 still hold).
 
-- [ ] **P2-T13** — Stale nonce (re-derives wrong) must fail → `GateError::CommitmentMismatch`
+- [x] **P2-T13** — Stale nonce (re-derives wrong) must fail → `GateError::CommitmentMismatch`
   - **Verifying test:** `tests/gate/tests/phase2_stale_nonce.rs` (**L**)
   - **Acceptance:** altered freshness/action so the re-derived commitment ≠ signed nonce reverts with `CommitmentMismatch`.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `3700f84` · _bpf green_ — `phase2_stale_nonce.rs`: the signed KB-JWT nonce commits to one freshness while the gate args carry another, so the re-derived commitment ≠ the signed nonce → specific `GateError::CommitmentMismatch` (Custom 6001) at the gate ix. Every other condition holds, isolating the commitment binding.
 
-- [ ] **P2-T14** — Expired / not-yet-valid must fail → `GateError::Expired` / `NotYetValid`
+- [x] **P2-T14** — Expired / not-yet-valid must fail → `GateError::Expired` / `NotYetValid`
   - **Verifying test:** `tests/gate/tests/phase2_expired.rs` (**L**)
   - **Acceptance:** warping the clock past `expiry` (and `now < iat`) reverts with the specific error.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `1f2d2ec` · _bpf green_ — `phase2_expired.rs`: warping the on-chain clock to `expiry` reverts with `GateError::Expired` (Custom 6004); below `iat` reverts with `GateError::NotYetValid` (Custom 6005), both at the gate ix (conditions 1–4 hold first). The happy boundaries are P2-T03.
 
-- [ ] **P2-T15** — Wrong audience must fail → `GateError::AudienceMismatch`
+- [x] **P2-T15** — Wrong audience must fail → `GateError::AudienceMismatch`
   - **Verifying test:** `tests/gate/tests/phase2_wrong_audience.rs` (**L**)
   - **Acceptance:** `aud` ≠ configured verifier reverts with `AudienceMismatch` (stops cross-verifier replay).
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `3d5fb64` · _bpf green_ — `phase2_wrong_audience.rs`: a KB-JWT addressed to another verifier (nonce still correct) reverts with the specific `GateError::AudienceMismatch` (Custom 6002) at the gate ix (conditions 1–3 hold), stopping cross-verifier replay.
 
-- [ ] **P2-T16** — Unknown issuer must fail → `GateError::UntrustedIssuer`
+- [x] **P2-T16** — Unknown issuer must fail → `GateError::UntrustedIssuer`
   - **Verifying test:** `tests/gate/tests/phase2_unknown_issuer.rs` (**L**)
   - **Acceptance:** a holder key with no `IssuerAttestation`/registry entry reverts with `UntrustedIssuer`.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `8426dc9` · _bpf green_ — `phase2_unknown_issuer.rs`: a valid presentation from a holder with no `HolderBinding` PDA reverts with the specific `GateError::UntrustedIssuer` (Custom 6006) at the gate ix; the test also asserts the nonce PDA is left unconsumed, pinning that condition 7 precedes nonce consumption.
 
 - [ ] **P2-T17** — Claim-swap (`sd_hash` mismatch) must fail at the verifier (off-chain)
   - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**) — a presentation with a disclosure tampered
@@ -191,10 +191,10 @@ Hitting this de-risks ~80% of every idea in the design note.
     so no valid gate tx is ever assembled. NOT a `GateError` — the gate never reads disclosures (ADR-0006).
   - **Depends on:** P2-T08, P2-T10 · **Type:** must-fail · **Status:**
 
-- [ ] **P2-T18** — Phase-0 tamper + high-S re-run under the full gate (parity)
+- [x] **P2-T18** — Phase-0 tamper + high-S re-run under the full gate (parity)
   - **Verifying test:** `tests/gate/tests/phase2_tamper_high_s_parity.rs` (**L**)
   - **Acceptance:** tampered-sig and high-S still fail when run through the complete gate, not just the bare precompile.
-  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:**
+  - **Depends on:** P2-T10 · **Type:** must-fail · **Status:** ✅ 2026-06-23 · `e797987` · _bpf green_ — `phase2_tamper_high_s_parity.rs`: high-S (malleable) and tampered signatures are rejected by the secp256r1 precompile at ix 0 (`PrecompileError::InvalidSignature`) before the gate handler runs — the Phase-0 P0-T07/P0-T08 guarantees re-proven under the complete two-instruction gate tx.
 
 - [ ] **P2-T19** — Full real-flow e2e + negatives parity on the validator
   - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**)

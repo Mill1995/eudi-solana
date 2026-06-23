@@ -20,13 +20,13 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 |-------|------|-------|----------|
 | 0 — Hello world      | 11 | 11 | ☑ |
 | 1 — Tracer bullet    | 9 | 9  | ☑ |
-| 2 — Harden the core  | 9 | 21 | ☐ |
+| 2 — Harden the core  | 17 | 21 | ☐ |
 | 3 — Showcase         | 0 | 5  | ☐ |
 | 4 — Real phone wallet| 0 | 6  | ☐ |
-| **Total**            | 29 | 52 | |
+| **Total**            | 37 | 52 | |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
-Must-fail coverage (Phase 2): 0 / 7 on-chain negatives green (+ the off-chain claim-swap rejection at the verifier).
+Must-fail coverage (Phase 2): 7 / 7 on-chain negatives green (+ the off-chain claim-swap rejection at the verifier, P2-T17).
 Run `pnpm progress` (or `bash scripts/progress.sh`) for live counts.
 
 ## Phases
