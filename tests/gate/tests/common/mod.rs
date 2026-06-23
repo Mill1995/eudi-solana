@@ -129,6 +129,7 @@ pub fn gate_instructions(
             AccountMeta::new(*signer, true),
             AccountMeta::new_readonly(instructions_sysvar(), false),
             AccountMeta::new(nonce_pda(&digest), false),
+            AccountMeta::new_readonly(holder_binding_pda(&test_holder_key_hash()), false),
             AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
         ],
     );
@@ -234,4 +235,78 @@ pub fn send_signed(
     svm.send_transaction(tx)
         .map(|_| ())
         .map_err(|failure| failure.err)
+}
+
+/// The trusted-issuer identifier the shared test holder is attested under.
+pub const TEST_ISSUER: [u8; 32] = [0xE1u8; 32];
+
+/// `GateError::HolderBindingPdaMismatch` is the 11th `#[error_code]` variant (index 10) → 6010.
+pub const HOLDER_BINDING_PDA_MISMATCH_CODE: u32 = 6010;
+
+/// SHA-256 of the shared test holder's compressed P-256 pubkey — the holder-binding PDA seed.
+pub fn test_holder_key_hash() -> [u8; 32] {
+    eudi_gate::issuer::holder_key_hash(&test_pubkey())
+}
+
+/// The holder-binding PDA for a holder-key hash, rebuilt as the tx-path `solana_pubkey::Pubkey`.
+pub fn holder_binding_pda(holder_key_hash: &[u8; 32]) -> Pubkey {
+    Pubkey::new_from_array(
+        eudi_gate::issuer::derive_holder_binding_pda(holder_key_hash)
+            .0
+            .to_bytes(),
+    )
+}
+
+/// `attest_holder(holder_key_hash, issuer)` ix. Account order mirrors the `AttestHolder` context
+/// (admin, registry, issuer_attestation, holder_binding, system_program).
+pub fn attest_holder_ix(
+    admin: &Pubkey,
+    holder_key_hash: &[u8; 32],
+    issuer: &[u8; 32],
+) -> Instruction {
+    let data = eudi_gate::instruction::AttestHolder {
+        holder_key_hash: *holder_key_hash,
+        issuer: anchor_lang::prelude::Pubkey::new_from_array(*issuer),
+    }
+    .data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new_readonly(registry_pda(), false),
+            AccountMeta::new_readonly(attestation_pda(issuer), false),
+            AccountMeta::new(holder_binding_pda(holder_key_hash), false),
+            AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+        ],
+    )
+}
+
+/// Load the gate `.so`, set the clock in-window, AND register + attest the SHARED test holder so a
+/// validly-bound presentation satisfies condition 7. Happy-path program tests use this; a test that
+/// fails BEFORE condition 7 (e.g. wrong signer) can use the plain [`gate_loaded_svm`].
+pub fn gate_loaded_svm_with_trusted_holder() -> LiteSVM {
+    let mut svm = gate_loaded_svm();
+    let admin = Keypair::new();
+    svm.airdrop(&admin.pubkey(), 1_000_000_000)
+        .expect("airdrop to registry admin");
+    send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
+        .expect("init issuer registry");
+    send_signed(
+        &mut svm,
+        &[add_issuer_ix(&admin.pubkey(), &TEST_ISSUER)],
+        &[&admin],
+    )
+    .expect("add the test issuer");
+    send_signed(
+        &mut svm,
+        &[attest_holder_ix(
+            &admin.pubkey(),
+            &test_holder_key_hash(),
+            &TEST_ISSUER,
+        )],
+        &[&admin],
+    )
+    .expect("attest the test holder");
+    svm
 }

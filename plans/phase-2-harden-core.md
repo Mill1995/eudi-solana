@@ -97,9 +97,26 @@ Hitting this de-risks ~80% of every idea in the design note.
     `IssuerAttestation`, not an on-chain instruction.)
 
 - [ ] **P2-T07** — Off-chain-verified issuer attestation PDA (Option A) asserted on-chain
-  - **Verifying test:** `tests/gate/tests/phase2_issuer_attestation.rs` (**L**)
+  - **Verifying test:** `tests/gate/tests/phase2_issuer_attestation.rs` (**L**, host derivation + `bpf-program` attest/gate)
   - **Acceptance:** an attested-trusted issuer (issuer sig/revocation verified off-chain, bridged by a custom PDA) passes the on-chain registry check.
-  - **Depends on:** P2-T06 · **Type:** happy-path · **Status:**
+  - **Depends on:** P2-T06 · **Type:** happy-path · **Status:** ⏳ 2026-06-22 · _awaiting bpf run_ —
+    condition 7 wired: `verify_bound_presentation` extracts the precompile-verified holder P-256 key
+    (`introspection::parse_verified_pubkey` via the combined `load_verified`) and requires a per-holder
+    `HolderBinding` PDA keyed by `SHA-256(compressed pubkey)` to exist (`issuer::assert_holder_trusted`,
+    checked before nonce consumption) — else `GateError::UntrustedIssuer` (6006), or
+    `HolderBindingPdaMismatch` (6010) if the wrong PDA is passed. New admin-gated
+    `attest_holder(holder_key_hash, issuer)` creates the bridge, requiring the issuer's
+    `IssuerAttestation` (P2-T06) to EXIST (Anchor `AccountNotInitialized` otherwise), so a holder can
+    only be bound to a registered issuer — the design note's "holder key X is rooted in a trusted
+    issuer" (per-holder model, user decision 2026-06-22). `phase2_issuer_attestation.rs`: 4 host
+    derivation tests (KAT-pinned `holder_key_hash` + the binding PDA scheme) + bpf (attest creates the
+    bridge & stores issuer/hash; attest under an unregistered issuer rejects; the gate accepts an
+    attested holder). The 3 bpf happy tests (program-invocation, nonce-consume, expiry) + the shared
+    `gate_instructions` now register + attest the test holder via `gate_loaded_svm_with_trusted_holder`.
+    **In-sandbox GREEN:** `cargo test --workspace` (host) + clippy `--all-targets --all-features
+    -D warnings` + fmt + deny + `cargo test -p gate-tests --features bpf-program --no-run`. The phase-1
+    validator e2e is deferred to P2-T19 ([ISSUE-0004](ISSUES.md), user decision). Confirm with
+    `anchor build` + `cargo test -p gate-tests --features bpf-program`, then tick.
 
 - [x] **P2-T08** — Self-hosted verifier wired to the Credo holder (real protocol flow)
   - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**)

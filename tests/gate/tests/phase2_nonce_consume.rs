@@ -15,7 +15,8 @@
 mod common;
 
 use common::{
-    bound_commitment_digest, gate_instructions, gate_loaded_svm, gate_program_id, nonce_pda,
+    bound_commitment_digest, gate_instructions, gate_loaded_svm_with_trusted_holder,
+    gate_program_id, nonce_pda,
 };
 use eudi_gate::nonce::NonceState;
 use solana_keypair::Keypair;
@@ -28,7 +29,7 @@ fn valid_proof_creates_and_consumes_the_nonce_pda_in_one_instruction() {
     let agent = Keypair::new();
     let pda = nonce_pda(&bound_commitment_digest(&agent.pubkey()));
 
-    let mut svm = gate_loaded_svm();
+    let mut svm = gate_loaded_svm_with_trusted_holder();
     svm.airdrop(&agent.pubkey(), 1_000_000_000)
         .expect("airdrop to agent");
 

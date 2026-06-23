@@ -15,7 +15,8 @@
 mod common;
 
 use common::{
-    gate_instructions, gate_loaded_svm, gate_program_id, set_unix_timestamp, EXPIRY, KB_JWT_IAT,
+    gate_instructions, gate_loaded_svm_with_trusted_holder, gate_program_id, set_unix_timestamp,
+    EXPIRY, KB_JWT_IAT,
 };
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;
@@ -28,7 +29,7 @@ fn gate_accepts_with_clock_at(now: i64) {
     let program_id = gate_program_id();
     let agent = Keypair::new();
 
-    let mut svm = gate_loaded_svm();
+    let mut svm = gate_loaded_svm_with_trusted_holder();
     set_unix_timestamp(&mut svm, now);
     svm.airdrop(&agent.pubkey(), 1_000_000_000)
         .expect("airdrop to agent");

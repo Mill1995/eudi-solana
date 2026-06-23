@@ -24,7 +24,7 @@ pub mod issuer;
 pub mod nonce;
 
 use crate::error::GateError;
-use crate::issuer::{IssuerAttestation, IssuerRegistry};
+use crate::issuer::{HolderBinding, IssuerAttestation, IssuerRegistry};
 
 // Program id derived from the eudi-gate keypair (target/deploy/eudi_gate-keypair.json), written
 // here and into Anchor.toml by `anchor keys sync` on the first build (P1-T08).
@@ -59,8 +59,8 @@ pub mod eudi_gate {
         freshness_random: [u8; 32],
         expiry: u64,
     ) -> Result<()> {
-        let verified =
-            introspection::load_verified_message(&ctx.accounts.instructions.to_account_info(), 0)?;
+        let (verified, holder_pubkey) =
+            introspection::load_verified(&ctx.accounts.instructions.to_account_info(), 0)?;
         binding::assert_commitment_is_signed_nonce(
             &verified,
             &solana_pubkey,
@@ -71,6 +71,9 @@ pub mod eudi_gate {
         binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
         binding::assert_audience(&verified, binding::VERIFIER_CLIENT_ID)?;
         binding::assert_within_validity_window(&verified, expiry, Clock::get()?.unix_timestamp)?;
+        // Condition 7: the holder key the precompile verified is attested as rooted in a trusted
+        // issuer. Checked before consuming the nonce, so an untrusted holder reverts cleanly.
+        issuer::assert_holder_trusted(&ctx.accounts.holder_binding, &holder_pubkey)?;
 
         let digest =
             commitment::commitment_digest(&solana_pubkey, &action_tag, &freshness_random, expiry);
@@ -107,6 +110,22 @@ pub mod eudi_gate {
     pub fn remove_trusted_issuer(_ctx: Context<RemoveTrustedIssuer>) -> Result<()> {
         Ok(())
     }
+
+    /// Attest that a holder key is rooted in a trusted issuer (the Option-A bridge, gate condition
+    /// 7): create a [`HolderBinding`] PDA keyed by `holder_key_hash` = SHA-256(holder pubkey),
+    /// recording the issuer. Admin-only (`has_one = admin`); the `issuer_attestation` account must
+    /// EXIST, so a holder can only be bound to an already-trusted issuer.
+    pub fn attest_holder(
+        ctx: Context<AttestHolder>,
+        holder_key_hash: [u8; 32],
+        issuer: Pubkey,
+    ) -> Result<()> {
+        let binding = &mut ctx.accounts.holder_binding;
+        binding.holder_key_hash = holder_key_hash;
+        binding.issuer = issuer;
+        binding.bump = ctx.bumps.holder_binding;
+        Ok(())
+    }
 }
 
 /// Accounts for the no-op [`eudi_gate::health`] entrypoint.
@@ -139,7 +158,48 @@ pub struct VerifyBoundPresentation<'info> {
     /// it.
     #[account(mut)]
     pub nonce: UncheckedAccount<'info>,
+    /// CHECK: the per-holder binding PDA (condition 7). `issuer::assert_holder_trusted` re-derives
+    /// its canonical address from `SHA-256(holder pubkey)` (the precompile-verified key), requires
+    /// this account to match (`HolderBindingPdaMismatch`), and requires it be program-owned — an
+    /// un-attested holder's binding is System-owned, so the gate reverts with `UntrustedIssuer`.
+    /// Read-only: the gate only checks existence.
+    pub holder_binding: UncheckedAccount<'info>,
     /// The System Program, invoked to create the nonce account (signed by the PDA).
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts for [`eudi_gate::attest_holder`].
+#[derive(Accounts)]
+#[instruction(holder_key_hash: [u8; 32], issuer: Pubkey)]
+pub struct AttestHolder<'info> {
+    /// Must be the registry admin (`has_one`); signs and funds the binding rent.
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    /// The registry config, gating this instruction to its admin.
+    #[account(
+        seeds = [issuer::ISSUER_REGISTRY_SEED],
+        bump = registry.bump,
+        has_one = admin @ GateError::UnauthorizedRegistryAdmin,
+    )]
+    pub registry: Account<'info, IssuerRegistry>,
+    /// The issuer's attestation — required to EXIST (Anchor errors if absent), so a holder can only
+    /// be bound to an already-trusted issuer. Seeds confirm it is the attestation for `issuer`.
+    #[account(
+        seeds = [issuer::ISSUER_ATTESTATION_SEED, issuer.as_ref()],
+        bump = issuer_attestation.bump,
+    )]
+    pub issuer_attestation: Account<'info, IssuerAttestation>,
+    /// The per-holder binding PDA, created here — its existence is what the gate's condition 7
+    /// requires for this holder key.
+    #[account(
+        init,
+        payer = admin,
+        space = HolderBinding::SIZE,
+        seeds = [issuer::HOLDER_BINDING_SEED, holder_key_hash.as_ref()],
+        bump,
+    )]
+    pub holder_binding: Account<'info, HolderBinding>,
+    /// The System Program, invoked to create the binding account.
     pub system_program: Program<'info, System>,
 }
 

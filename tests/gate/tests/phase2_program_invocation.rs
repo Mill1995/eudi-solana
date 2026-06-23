@@ -27,7 +27,8 @@
 mod common;
 
 use common::{
-    gate_instructions, gate_loaded_svm, gate_program_id, GATE_IX_INDEX, SIGNER_MISMATCH_CODE,
+    gate_instructions, gate_loaded_svm, gate_loaded_svm_with_trusted_holder, gate_program_id,
+    GATE_IX_INDEX, SIGNER_MISMATCH_CODE,
 };
 use solana_instruction_error::InstructionError;
 use solana_keypair::Keypair;
@@ -40,13 +41,14 @@ fn deployed_gate_accepts_a_validly_bound_presentation() {
     let program_id = gate_program_id();
     let agent = Keypair::new();
 
-    let mut svm = gate_loaded_svm();
+    let mut svm = gate_loaded_svm_with_trusted_holder();
     svm.airdrop(&agent.pubkey(), 1_000_000_000)
         .expect("airdrop to agent");
 
     // The presentation is bound to the agent AND the agent co-signs — the IFF-positive through the
     // actual dispatched handler (account validation, Borsh arg decode, index-0 sysvar introspection,
-    // the validity-window check against the clock, and the nonce PDA's creation).
+    // the validity-window check against the clock, the holder-binding check, and the nonce PDA's
+    // creation). The shared test holder is registered + attested by the setup helper.
     let ixs = gate_instructions(&agent.pubkey(), &agent.pubkey(), &program_id);
     let tx = Transaction::new_signed_with_payer(
         &ixs,

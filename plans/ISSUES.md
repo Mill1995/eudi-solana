@@ -8,6 +8,27 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 
 ---
 
+## ISSUE-0004 · P2-T19 · Phase-1 validator e2e broken by gate condition 7 (issuer trust)
+- **Status:** DEFERRED → P2-T19 (user decision 2026-06-22)
+- **Opened:** 2026-06-22
+- **Blocks:** nothing on the primary path. `pnpm verify` and the default `cargo test` stay green; the
+  litesvm `bpf-program` suite (the PRIMARY gate) fully covers condition 7. Only the user-run
+  `pnpm --filter @eudi/e2e test` (phase1.e2e.spec.ts) is affected.
+- **What happened:** P2-T07 made the trusted-issuer check (condition 7) a mandatory part of
+  `verify_bound_presentation`, adding a required `holder_binding` account. `e2e/test/phase1.e2e.spec.ts`
+  builds the gate tx with the old 4-account layout and no registry/attestation setup, so it now fails
+  (missing account / `UntrustedIssuer`).
+- **Why it matters:** the phase-1 real-validator e2e is the cross-runtime parity check; leaving it red
+  means no validator-level coverage of the post-condition-7 gate until it is updated.
+- **Options:** (a) update phase1.e2e.spec.ts now — needs new TS builders for `init_issuer_registry` /
+  `add_trusted_issuer` / `attest_holder` (the e2e has none); (b) fold that setup into **P2-T19** (the
+  full real-flow e2e), which builds the issuer-instruction TS path anyway.
+- **Recommendation:** (b) — avoids throwaway TS now and aligns the e2e work with P2-T19.
+- **Decision:** Deferred to P2-T19 (user, 2026-06-22). The litesvm bpf gate covers condition 7 in the
+  interim.
+
+---
+
 ## ISSUE-0003 · P2-T09 · Credo holder rejects the EUDI test issuer (cert SAN ≠ iss)
 - **Status:** DEFERRED → P2-T09 (user decision 2026-06-21)
 - **Opened:** 2026-06-21

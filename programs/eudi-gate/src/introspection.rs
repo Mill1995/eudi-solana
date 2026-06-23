@@ -25,10 +25,14 @@ use crate::error::GateError;
 /// Byte offsets of the fields the gate reads from the precompile instruction data.
 const NUM_SIGNATURES: usize = 0;
 const SIGNATURE_INSTRUCTION_INDEX: usize = 4;
+const PUBLIC_KEY_OFFSET: usize = 6;
 const PUBLIC_KEY_INSTRUCTION_INDEX: usize = 8;
 const MESSAGE_DATA_OFFSET: usize = 10;
 const MESSAGE_DATA_SIZE: usize = 12;
 const MESSAGE_INSTRUCTION_INDEX: usize = 14;
+
+/// Length of the SEC1-compressed P-256 public key the precompile carries.
+const COMPRESSED_PUBKEY_LEN: usize = 33;
 
 /// "This instruction" sentinel for the precompile's instruction-index fields. When all
 /// indices equal this, the verified pubkey/signature/message all live in the precompile
@@ -87,16 +91,43 @@ pub fn parse_verified_message(data: &[u8]) -> core::result::Result<&[u8], GateEr
         .ok_or(GateError::PrecompileIntrospectionFailed)
 }
 
-/// Load the precompile instruction at `index` from the Instructions sysvar, confirm it is the
-/// secp256r1 program, and return the verified message bytes (owned).
+/// Extract the 33-byte SEC1-compressed public key the secp256r1 precompile verified against.
 ///
-/// `load_instruction_at_checked` validates that `ix_sysvar` is the genuine Instructions
-/// sysvar account, so a forged account cannot be substituted.
-pub fn load_verified_message(ix_sysvar: &AccountInfo, index: usize) -> Result<Vec<u8>> {
+/// Reads the `public_key_offset` field and returns the 33 bytes there. Pair with
+/// [`parse_verified_message`], which validates `num_signatures == 1` and that the pubkey,
+/// signature, and message are all self-contained in this instruction; this extractor assumes that
+/// shape (the gate calls both via [`load_verified`]). Returns
+/// [`GateError::PrecompileIntrospectionFailed`] if the bytes are out of range.
+pub fn parse_verified_pubkey(data: &[u8]) -> core::result::Result<[u8; 33], GateError> {
+    let pubkey_offset = read_u16_le(data, PUBLIC_KEY_OFFSET)? as usize;
+    let pubkey_end = pubkey_offset
+        .checked_add(COMPRESSED_PUBKEY_LEN)
+        .ok_or(GateError::PrecompileIntrospectionFailed)?;
+    data.get(pubkey_offset..pubkey_end)
+        .ok_or(GateError::PrecompileIntrospectionFailed)?
+        .try_into()
+        .map_err(|_| GateError::PrecompileIntrospectionFailed)
+}
+
+/// Load the precompile instruction at `index` from the Instructions sysvar, confirm it is the
+/// secp256r1 program, and return the verified message bytes (owned) AND the verified public key.
+///
+/// `load_instruction_at_checked` validates that `ix_sysvar` is the genuine Instructions sysvar
+/// account, so a forged account cannot be substituted. The message parse enforces single-signature
+/// + self-containment, so the returned message and pubkey are exactly what the precompile verified.
+pub fn load_verified(ix_sysvar: &AccountInfo, index: usize) -> Result<(Vec<u8>, [u8; 33])> {
     let precompile_ix = load_instruction_at_checked(index, ix_sysvar)
         .map_err(|_| error!(GateError::PrecompileIntrospectionFailed))?;
     if precompile_ix.program_id.to_bytes() != SECP256R1_PROGRAM_ID.to_bytes() {
         return Err(error!(GateError::PrecompileIntrospectionFailed));
     }
-    Ok(parse_verified_message(&precompile_ix.data)?.to_vec())
+    let message = parse_verified_message(&precompile_ix.data)?.to_vec();
+    let pubkey = parse_verified_pubkey(&precompile_ix.data)?;
+    Ok((message, pubkey))
+}
+
+/// Load only the verified message — a thin wrapper over [`load_verified`] retained for callers that
+/// do not need the public key.
+pub fn load_verified_message(ix_sysvar: &AccountInfo, index: usize) -> Result<Vec<u8>> {
+    Ok(load_verified(ix_sysvar, index)?.0)
 }

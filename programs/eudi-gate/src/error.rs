@@ -44,4 +44,7 @@ pub enum GateError {
     /// New variants are appended here so the existing ones keep their Anchor custom error codes.
     #[msg("Signer is not the trusted-issuer registry admin")]
     UnauthorizedRegistryAdmin,
+    /// The provided holder-binding account is not the PDA derived from the verified holder key.
+    #[msg("Holder-binding account is not the expected PDA for the holder key")]
+    HolderBindingPdaMismatch,
 }
