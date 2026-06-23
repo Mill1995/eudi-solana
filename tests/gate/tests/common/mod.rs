@@ -11,7 +11,7 @@ use anchor_lang::InstructionData as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use eudi_gate::commitment::commitment_digest;
-use gate_tests::{sign_low_s, svm_with_precompiles, test_pubkey};
+use gate_tests::{sign_high_s, sign_low_s, svm_with_precompiles, test_pubkey};
 use litesvm::LiteSVM;
 use solana_clock::Clock;
 use solana_instruction::{AccountMeta, Instruction};
@@ -31,9 +31,17 @@ pub const KB_JWT_IAT: i64 = 1_700_000_000;
 /// A unix timestamp strictly inside `[KB_JWT_IAT, EXPIRY)`, so the gate's window check passes.
 pub const TEST_NOW: i64 = 1_800_000_000;
 
-/// `GateError::SignerMismatch` is the FIRST `#[error_code]` variant, so Anchor offsets its custom
-/// code to 6000 (`ERROR_CODE_OFFSET`); the gate ix is index 1 (the precompile is index 0).
+/// Custom error codes for the gate's `#[error_code]` variants. Anchor offsets each variant's code by
+/// 6000 (`ERROR_CODE_OFFSET`) in declaration order (`programs/eudi-gate/src/error.rs`); the gate ix
+/// is index 1 (the precompile is index 0). Each must-fail test asserts its SPECIFIC code at
+/// [`GATE_IX_INDEX`], never "any failure".
 pub const SIGNER_MISMATCH_CODE: u32 = 6000;
+pub const COMMITMENT_MISMATCH_CODE: u32 = 6001;
+pub const AUDIENCE_MISMATCH_CODE: u32 = 6002;
+pub const NONCE_CONSUMED_CODE: u32 = 6003;
+pub const EXPIRED_CODE: u32 = 6004;
+pub const NOT_YET_VALID_CODE: u32 = 6005;
+pub const UNTRUSTED_ISSUER_CODE: u32 = 6006;
 pub const GATE_IX_INDEX: u8 = 1;
 
 /// `anchor build` writes the BPF artifact to the workspace `target/deploy/`.
@@ -71,17 +79,19 @@ pub fn nonce_pda(commitment_digest: &[u8; 32]) -> Pubkey {
     )
 }
 
-/// Build a compact KB-JWT signing input (`base64url(header).base64url(payload)`) carrying `nonce`,
-/// shaped like what Credo emits (header `alg: ES256` / `typ: kb+jwt`) — identical to the phase-1
-/// litesvm tests, so the deployed handler sees exactly the message those host tests pinned.
-pub fn kb_jwt_signing_input(nonce: &str) -> Vec<u8> {
+/// Build a compact KB-JWT signing input (`base64url(header).base64url(payload)`) carrying `nonce` and
+/// `aud`, shaped like what Credo emits (header `alg: ES256` / `typ: kb+jwt`) — identical to the
+/// phase-1 litesvm tests, so the deployed handler sees exactly the message those host tests pinned.
+/// The happy path passes `eudi_gate::binding::VERIFIER_CLIENT_ID` as `aud`; the wrong-audience
+/// must-fail (P2-T15) passes a different verifier.
+pub fn kb_jwt_signing_input_with_aud(nonce: &str, aud: &str) -> Vec<u8> {
     let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
     let iat = KB_JWT_IAT.to_string();
     let payload = [
         r#"{"nonce":""#,
         nonce,
         r#"","aud":""#,
-        eudi_gate::binding::VERIFIER_CLIENT_ID,
+        aud,
         r#"","iat":"#,
         &iat,
         r#","sd_hash":"sd_hash-checked-in-P2"}"#,
@@ -93,23 +103,103 @@ pub fn kb_jwt_signing_input(nonce: &str) -> Vec<u8> {
     signing_input
 }
 
-/// The real deployed transaction shape: the secp256r1 verify instruction (index 0, which the gate
-/// introspects) then `verify_bound_presentation` (index 1). The KB-JWT carries the commitment folded
-/// over `bound_pubkey`; the gate ix passes `bound_pubkey` as its `solana_pubkey` arg, names `signer`
-/// as the co-signer + rent payer, and carries the nonce PDA (derived from the bound commitment) and
-/// the System Program.
+/// How the KB-JWT signing input is signed. Lets P2-T18 re-run the Phase-0 malleability/tamper
+/// rejections through the COMPLETE two-instruction gate transaction: the precompile (index 0) must
+/// still reject a high-S or bit-flipped signature before the gate handler at index 1 ever runs.
+#[derive(Clone, Copy)]
+pub enum SignatureMode {
+    /// Canonical low-S — the only form SIMD-0075 accepts.
+    LowS,
+    /// Malleable high-S `(r, n - s)`: a valid ECDSA signature the precompile must reject (P0-T08).
+    HighS,
+    /// A low-S signature with one `r`-scalar byte flipped: broken ECDSA the precompile must reject
+    /// (P0-T07). Byte 10 is a high-order byte of the 32-byte big-endian `r`, so the result stays an
+    /// in-range scalar and is rejected by the ECDSA math itself, not a cheap structural pre-check.
+    Tampered,
+}
+
+/// A recipe for [`build_gate_instructions`]. [`GateTxSpec::valid`] is the fully-valid presentation
+/// (all six on-chain conditions hold); each `with_*` override flips EXACTLY ONE input, so a must-fail
+/// test attributes the rejection to a single broken condition.
+#[derive(Clone)]
+pub struct GateTxSpec {
+    /// Freshness folded into the SIGNED KB-JWT nonce commitment.
+    signed_freshness: [u8; 32],
+    /// Freshness placed in the gate ARGS (and used to derive the nonce PDA the gate ix carries).
+    arg_freshness: [u8; 32],
+    /// The `aud` claim written into the signed KB-JWT.
+    signed_aud: String,
+    /// How the KB-JWT signing input is signed.
+    signature: SignatureMode,
+}
+
+impl GateTxSpec {
+    /// The fully-valid presentation — byte-for-byte the transaction [`gate_instructions`] builds.
+    pub fn valid() -> Self {
+        Self {
+            signed_freshness: FRESHNESS,
+            arg_freshness: FRESHNESS,
+            signed_aud: eudi_gate::binding::VERIFIER_CLIENT_ID.to_string(),
+            signature: SignatureMode::LowS,
+        }
+    }
+
+    /// Place a different freshness in the gate ARGS than the SIGNED nonce commits to, so the gate
+    /// re-derives a commitment that is not the signed nonce → `CommitmentMismatch` (P2-T13).
+    pub fn with_arg_freshness(mut self, arg_freshness: [u8; 32]) -> Self {
+        self.arg_freshness = arg_freshness;
+        self
+    }
+
+    /// Address the signed KB-JWT to a verifier other than the configured one → `AudienceMismatch`
+    /// (P2-T15).
+    pub fn with_signed_aud(mut self, signed_aud: &str) -> Self {
+        self.signed_aud = signed_aud.to_string();
+        self
+    }
+
+    /// Sign the KB-JWT with a non-canonical (high-S) or tampered signature → precompile rejection at
+    /// index 0 (P2-T18).
+    pub fn with_signature(mut self, signature: SignatureMode) -> Self {
+        self.signature = signature;
+        self
+    }
+}
+
+/// The real deployed transaction shape, built from a [`GateTxSpec`]: the secp256r1 verify
+/// instruction (index 0, which the gate introspects) then `verify_bound_presentation` (index 1).
 ///
-/// The gate ix DATA is built from the program's own `instruction::VerifyBoundPresentation` via
-/// `InstructionData::data()`, so the discriminator and arg order cannot drift from the handler.
-pub fn gate_instructions(
+/// The KB-JWT signs the commitment folded over `bound_pubkey` + the spec's `signed_freshness`, under
+/// the spec's `signed_aud` and signature mode; the gate ix passes `bound_pubkey` and the spec's
+/// `arg_freshness` as args, names `signer` as the co-signer + rent payer, and carries the nonce PDA
+/// (derived from the ARG commitment), the holder binding for the shared test holder, and the System
+/// Program. The gate ix DATA is built from the program's own `instruction::VerifyBoundPresentation`
+/// via `InstructionData::data()`, so the discriminator and arg order cannot drift from the handler.
+///
+/// This is the ONE canonical builder for every gate program test — the happy path and each
+/// single-condition must-fail twin — so they cannot drift in how they shape accounts, encode the
+/// instruction, or sign the KB-JWT.
+pub fn build_gate_instructions(
+    spec: &GateTxSpec,
     bound_pubkey: &Pubkey,
     signer: &Pubkey,
     program_id: &Pubkey,
 ) -> [Instruction; 2] {
     let solana_pubkey = bound_pubkey.to_bytes();
-    let digest = commitment_digest(&solana_pubkey, &ACTION_TAG, &FRESHNESS, EXPIRY);
-    let signing_input = kb_jwt_signing_input(&URL_SAFE_NO_PAD.encode(digest));
-    let signature = sign_low_s(&signing_input);
+    let signed_digest =
+        commitment_digest(&solana_pubkey, &ACTION_TAG, &spec.signed_freshness, EXPIRY);
+    let arg_digest = commitment_digest(&solana_pubkey, &ACTION_TAG, &spec.arg_freshness, EXPIRY);
+    let signing_input =
+        kb_jwt_signing_input_with_aud(&URL_SAFE_NO_PAD.encode(signed_digest), &spec.signed_aud);
+    let signature = match spec.signature {
+        SignatureMode::LowS => sign_low_s(&signing_input),
+        SignatureMode::HighS => sign_high_s(&signing_input),
+        SignatureMode::Tampered => {
+            let mut signature = sign_low_s(&signing_input);
+            signature[10] ^= 0x01;
+            signature
+        }
+    };
     let holder_pubkey = test_pubkey();
 
     let precompile_ix =
@@ -118,7 +208,7 @@ pub fn gate_instructions(
     let data = eudi_gate::instruction::VerifyBoundPresentation {
         solana_pubkey,
         action_tag: ACTION_TAG,
-        freshness_random: FRESHNESS,
+        freshness_random: spec.arg_freshness,
         expiry: EXPIRY,
     }
     .data();
@@ -128,12 +218,24 @@ pub fn gate_instructions(
         vec![
             AccountMeta::new(*signer, true),
             AccountMeta::new_readonly(instructions_sysvar(), false),
-            AccountMeta::new(nonce_pda(&digest), false),
+            AccountMeta::new(nonce_pda(&arg_digest), false),
             AccountMeta::new_readonly(holder_binding_pda(&test_holder_key_hash()), false),
             AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
         ],
     );
     [precompile_ix, gate_ix]
+}
+
+/// The fully-valid two-instruction gate transaction — [`build_gate_instructions`] with
+/// [`GateTxSpec::valid`]. Used by the happy-path program tests and by the must-fail twins that break
+/// a condition via the SVM/clock/accounts/signer rather than the built instructions (wrong signer,
+/// replay, expiry, unknown issuer).
+pub fn gate_instructions(
+    bound_pubkey: &Pubkey,
+    signer: &Pubkey,
+    program_id: &Pubkey,
+) -> [Instruction; 2] {
+    build_gate_instructions(&GateTxSpec::valid(), bound_pubkey, signer, program_id)
 }
 
 /// Overwrite litesvm's `Clock.unix_timestamp` (it seeds `Clock::default()`, i.e. 0). Used to place
