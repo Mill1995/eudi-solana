@@ -96,10 +96,10 @@ Hitting this de-risks ~80% of every idea in the design note.
     bpf suite (incl. P2-T00/T02) stays green. (List = off-chain `getProgramAccounts` over
     `IssuerAttestation`, not an on-chain instruction.)
 
-- [ ] **P2-T07** — Off-chain-verified issuer attestation PDA (Option A) asserted on-chain
+- [x] **P2-T07** — Off-chain-verified issuer attestation PDA (Option A) asserted on-chain
   - **Verifying test:** `tests/gate/tests/phase2_issuer_attestation.rs` (**L**, host derivation + `bpf-program` attest/gate)
   - **Acceptance:** an attested-trusted issuer (issuer sig/revocation verified off-chain, bridged by a custom PDA) passes the on-chain registry check.
-  - **Depends on:** P2-T06 · **Type:** happy-path · **Status:** ⏳ 2026-06-22 · _awaiting bpf run_ —
+  - **Depends on:** P2-T06 · **Type:** happy-path · **Status:** ✅ 2026-06-23 · `3d85d43` · _bpf green (user-run)_ —
     condition 7 wired: `verify_bound_presentation` extracts the precompile-verified holder P-256 key
     (`introspection::parse_verified_pubkey` via the combined `load_verified`) and requires a per-holder
     `HolderBinding` PDA keyed by `SHA-256(compressed pubkey)` to exist (`issuer::assert_holder_trusted`,
@@ -114,9 +114,11 @@ Hitting this de-risks ~80% of every idea in the design note.
     attested holder). The 3 bpf happy tests (program-invocation, nonce-consume, expiry) + the shared
     `gate_instructions` now register + attest the test holder via `gate_loaded_svm_with_trusted_holder`.
     **In-sandbox GREEN:** `cargo test --workspace` (host) + clippy `--all-targets --all-features
-    -D warnings` + fmt + deny + `cargo test -p gate-tests --features bpf-program --no-run`. The phase-1
-    validator e2e is deferred to P2-T19 ([ISSUE-0004](ISSUES.md), user decision). Confirm with
-    `anchor build` + `cargo test -p gate-tests --features bpf-program`, then tick.
+    -D warnings` + fmt + deny. **BPF GREEN (user-run 2026-06-23):** `anchor build` +
+    `cargo test -p gate-tests --features bpf-program` → all 3 `phase2_issuer_attestation::bpf` tests
+    pass (attest creates the bridge / unregistered-issuer rejected / gate accepts an attested holder),
+    and the rippled happy tests (program-invocation, nonce-consume, expiry) stay green under condition 7.
+    The phase-1 validator e2e is deferred to P2-T19 ([ISSUE-0004](ISSUES.md), user decision).
 
 - [x] **P2-T08** — Self-hosted verifier wired to the Credo holder (real protocol flow)
   - **Verifying test:** `e2e/test/phase2-verifier-flow.e2e.spec.ts` (**E**)
