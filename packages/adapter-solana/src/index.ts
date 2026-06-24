@@ -141,3 +141,25 @@ export function buildVerifyBoundPresentationData(args: BoundPresentationArgs): U
   );
   return data;
 }
+
+/** SEC1-compressed P-256 public key length (the holder-binding PDA seed input). */
+const COMPRESSED_PUBKEY_BYTES = 33;
+
+/**
+ * The gate's condition-7 holder-binding PDA seed: SHA-256 of the holder's 33-byte SEC1-compressed
+ * P-256 device key.
+ *
+ * Computed identically on-chain (`eudi_gate::issuer::holder_key_hash`, over the precompile-verified
+ * key) and here (over `ProofEnvelope.pubkeyCompressed`), so the off-chain orchestrator derives the
+ * same `HolderBinding` PDA it attests after verifying the issuer off-chain (Option A). Cross-language
+ * parity is pinned by a known-answer vector shared with the Rust gate test.
+ *
+ * @param pubkeyCompressed - the 33-byte SEC1-compressed P-256 holder key.
+ * @returns the 32-byte SHA-256 digest used as the holder-binding PDA seed.
+ */
+export function holderKeyHash(pubkeyCompressed: Uint8Array): Uint8Array {
+  if (pubkeyCompressed.length !== COMPRESSED_PUBKEY_BYTES) {
+    throw new RangeError(`pubkeyCompressed must be ${COMPRESSED_PUBKEY_BYTES} bytes`);
+  }
+  return Uint8Array.prototype.slice.call(createHash("sha256").update(pubkeyCompressed).digest(), 0);
+}
