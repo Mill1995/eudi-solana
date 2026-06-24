@@ -6,8 +6,10 @@
 //! actual Ed25519 signer (condition 3). The message the secp256r1 precompile verified is the JWS
 //! signing input `base64url(header).base64url(payload)`; the payload is compact JSON carrying a
 //! direct `nonce` claim. The gate re-derives the commitment and confirms that exact nonce claim
-//! is present — no on-chain CBOR and no JSON parser (this is why SD-JWT VC was chosen over mdoc,
-//! whose nonce hides in a SessionTranscript CBOR).
+//! is present — no on-chain CBOR, just a minimal compact-JSON scan that matches a claim only at a
+//! top-level member boundary and rejects duplicates (`object_member`, so the gate reads the same
+//! claim the off-chain verifier's JSON parser would — security audit F4, ISSUE-0005). This is why
+//! SD-JWT VC was chosen over mdoc, whose nonce hides in a SessionTranscript CBOR.
 //!
 //! The `iat ≤ now < expiry` validity window (condition 6's time bound) and the `aud` audience
 //! (condition 4) are also checked from the verified KB-JWT here ([`assert_within_validity_window`],
@@ -45,7 +47,7 @@ pub fn assert_commitment_is_signed_nonce(
     let commitment = derive_commitment(solana_pubkey, action_tag, freshness_random, expiry);
     let payload_json =
         decode_kb_jwt_payload(verified_message).ok_or(GateError::CommitmentMismatch)?;
-    if contains_string_claim(&payload_json, "nonce", &commitment) {
+    if string_claim_equals(&payload_json, "nonce", &commitment) {
         Ok(())
     } else {
         Err(GateError::CommitmentMismatch)
@@ -63,7 +65,7 @@ pub fn assert_audience(
 ) -> core::result::Result<(), GateError> {
     let payload_json =
         decode_kb_jwt_payload(verified_message).ok_or(GateError::AudienceMismatch)?;
-    if contains_string_claim(&payload_json, "aud", expected_aud) {
+    if string_claim_equals(&payload_json, "aud", expected_aud) {
         Ok(())
     } else {
         Err(GateError::AudienceMismatch)
@@ -114,16 +116,26 @@ pub fn assert_within_validity_window(
     Ok(())
 }
 
-/// Parse the integer `iat` (RFC 7519 NumericDate) from a compact KB-JWT payload. Finds the exact
-/// key `"iat":` and reads the contiguous ASCII digits that immediately follow (compact JSON has no
-/// whitespace), returning `None` if the key is absent, no digits follow, or the value overflows.
+/// Parse the integer `iat` (RFC 7519 NumericDate) from a compact KB-JWT payload: the SINGLE
+/// top-level `iat` member must be a JSON number of contiguous ASCII digits (no sign, fraction, or
+/// exponent). Returns `None` if `iat` is absent, duplicated, not a bare-integer number, or overflows
+/// — all fail-closed for the validity-window check. Matching only a top-level member (never a
+/// substring inside another value) avoids a parser differential with the off-chain verifier.
+///
+/// The digit-token check is looser than strict JSON number syntax (e.g. it would accept a
+/// leading-zero token like `007` that a conformant parser rejects), but that is not a differential:
+/// `iat` is read ONLY here on-chain (no off-chain parser to disagree), and it is a holder-self-
+/// asserted lower time bound under the precompile-verified signature, so a holder only ever
+/// constrains its own validity window.
 fn parse_iat_claim(payload_json: &[u8]) -> Option<i64> {
-    let key: &[u8] = b"\"iat\":";
-    let start = payload_json.windows(key.len()).position(|w| w == key)? + key.len();
-    let rest = payload_json.get(start..)?;
-    let digits_len = rest.iter().take_while(|&&b| b.is_ascii_digit()).count();
-    let digits = rest.get(..digits_len)?;
-    core::str::from_utf8(digits).ok()?.parse::<i64>().ok()
+    let token = match object_member(payload_json, b"iat") {
+        Ok(Some(MemberValue::Prim(token))) => token,
+        _ => return None,
+    };
+    if token.is_empty() || !token.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    core::str::from_utf8(token).ok()?.parse::<i64>().ok()
 }
 
 /// Decode the payload of a `header_b64.payload_b64` JWS signing input. The signing input holds
@@ -138,27 +150,147 @@ fn decode_kb_jwt_payload(signing_input: &[u8]) -> Option<Vec<u8>> {
     URL_SAFE_NO_PAD.decode(payload_b64).ok()
 }
 
-/// True iff `payload_json` carries the exact compact string claim `"<key>":"<value>"`. The
-/// surrounding quotes pin BOTH the key (a longer key ending in `key` cannot match) and the full
-/// value (a longer value starting with `value` cannot match). `payload_json` is the holder-signed
-/// KB-JWT payload; the matched values (the re-derived nonce, the configured audience) are exact
-/// strings, so a coincidental occurrence elsewhere is not a concern. Compact JSON (no whitespace
-/// around `:`) lets this stay a substring check rather than a full JSON parser.
-fn contains_string_claim(payload_json: &[u8], key: &str, value: &str) -> bool {
-    let mut needle = Vec::with_capacity(key.len() + value.len() + 5);
-    needle.push(b'"');
-    needle.extend_from_slice(key.as_bytes());
-    needle.extend_from_slice(b"\":\"");
-    needle.extend_from_slice(value.as_bytes());
-    needle.push(b'"');
-    payload_json
-        .windows(needle.len())
-        .any(|w| w == needle.as_slice())
+/// A top-level member's value in a compact JSON object — only the kinds the gate reads. The gate
+/// never descends into a nested value, so objects/arrays are opaque.
+enum MemberValue<'a> {
+    /// A JSON string's raw content between the quotes (escapes are NOT unescaped).
+    Str(&'a [u8]),
+    /// A primitive token (number / `true` / `false` / `null`) up to the next `,` or `}`.
+    Prim(&'a [u8]),
+    /// A nested object or array — opaque to the gate.
+    Nested,
+}
+
+/// Scan a compact JSON string starting at the opening quote (`bytes[start] == b'"'`). Returns the
+/// content range `(lo, hi)` between the quotes and the index just past the closing quote, honoring
+/// `\`-escapes so a `\"` does not end the string. `None` if unterminated.
+fn scan_string(bytes: &[u8], start: usize) -> Option<(usize, usize, usize)> {
+    let mut i = start + 1;
+    loop {
+        match bytes.get(i)? {
+            b'\\' => i += 2,
+            b'"' => return Some((start + 1, i, i + 1)),
+            _ => i += 1,
+        }
+    }
+}
+
+/// Skip a balanced nested object/array starting at `bytes[start]` (`{` or `[`), honoring strings
+/// inside it (so a `}`/`]` within a string does not close it). Returns the index just past the
+/// matching close, or `None` if unbalanced. `start` is guaranteed to be an opener by the caller, so
+/// `depth` reaches 1 before any decrement.
+fn skip_nested(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut depth: u32 = 0;
+    let mut i = start;
+    loop {
+        match bytes.get(i)? {
+            b'"' => i = scan_string(bytes, i)?.2,
+            b'{' | b'[' => {
+                depth += 1;
+                i += 1;
+            }
+            b'}' | b']' => {
+                depth -= 1;
+                i += 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+}
+
+/// Parse a compact JSON value starting at `bytes[start]`, returning the value and the index just
+/// past it. `None` if `start` is out of range or the value is empty/unterminated.
+fn scan_value(bytes: &[u8], start: usize) -> Option<(MemberValue<'_>, usize)> {
+    match bytes.get(start)? {
+        b'"' => {
+            let (lo, hi, after) = scan_string(bytes, start)?;
+            Some((MemberValue::Str(bytes.get(lo..hi)?), after))
+        }
+        b'{' | b'[' => Some((MemberValue::Nested, skip_nested(bytes, start)?)),
+        _ => {
+            let mut i = start;
+            while let Some(&c) = bytes.get(i) {
+                if c == b',' || c == b'}' {
+                    break;
+                }
+                i += 1;
+            }
+            let token = bytes.get(start..i)?;
+            if token.is_empty() {
+                None
+            } else {
+                Some((MemberValue::Prim(token), i))
+            }
+        }
+    }
+}
+
+/// Look up the SINGLE top-level member named `key` in a compact JSON object (`payload_json` is the
+/// decoded KB-JWT payload). This is the gate's defense against a parser differential with the
+/// off-chain verifier: it matches a key only at a top-level member boundary — never inside a value
+/// or a nested object — reads that member's one value, and FAILS CLOSED on malformed JSON or a
+/// DUPLICATE `key`. KB-JWT payloads are compact (no insignificant whitespace), as the JWS/SD-JWT-VC
+/// encoding produces.
+///
+/// `Ok(None)` if `key` is absent, `Ok(Some(value))` if present exactly once, `Err(())` if the object
+/// is malformed (not a `{…}`, trailing bytes, bad structure) or `key` appears more than once.
+fn object_member<'a>(payload_json: &'a [u8], key: &[u8]) -> Result<Option<MemberValue<'a>>, ()> {
+    if payload_json.first() != Some(&b'{') {
+        return Err(());
+    }
+    if payload_json.get(1) == Some(&b'}') {
+        return if payload_json.len() == 2 {
+            Ok(None)
+        } else {
+            Err(())
+        };
+    }
+    let mut i = 1usize;
+    let mut found: Option<MemberValue<'a>> = None;
+    loop {
+        if payload_json.get(i) != Some(&b'"') {
+            return Err(());
+        }
+        let (k_lo, k_hi, after_key) = scan_string(payload_json, i).ok_or(())?;
+        if payload_json.get(after_key) != Some(&b':') {
+            return Err(());
+        }
+        let (value, after_value) = scan_value(payload_json, after_key + 1).ok_or(())?;
+        if payload_json.get(k_lo..k_hi) == Some(key) {
+            if found.is_some() {
+                return Err(());
+            }
+            found = Some(value);
+        }
+        i = after_value;
+        match payload_json.get(i) {
+            Some(&b',') => i += 1,
+            Some(&b'}') if i + 1 == payload_json.len() => return Ok(found),
+            _ => return Err(()),
+        }
+    }
+}
+
+/// True iff the compact KB-JWT payload has EXACTLY ONE top-level `key` whose string value equals
+/// `value`. Fails closed on malformed JSON, a duplicate key, a non-string value, or a value that is
+/// not byte-identical. The matched values (the re-derived nonce, the configured audience) are exact
+/// ASCII with no JSON-escapable characters, so a value carrying any `\`-escape can never equal them.
+fn string_claim_equals(payload_json: &[u8], key: &str, value: &str) -> bool {
+    match object_member(payload_json, key.as_bytes()) {
+        Ok(Some(MemberValue::Str(content))) => content == value.as_bytes(),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{assert_within_validity_window, parse_iat_claim};
+    use super::{
+        assert_audience, assert_within_validity_window, parse_iat_claim, string_claim_equals,
+        VERIFIER_CLIENT_ID,
+    };
     use crate::error::GateError;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use base64::Engine as _;
@@ -225,5 +357,115 @@ mod tests {
             assert_within_validity_window(&msg, EXPIRY, IAT),
             Err(GateError::NotYetValid)
         ));
+    }
+
+    // --- F4 (ISSUE-0005): the compact-JSON member scanner closes the parser differential the old
+    // substring scan had. A claim must match a SINGLE top-level member, never a substring inside a
+    // value/nested object, and a duplicate key fails closed. ---
+
+    #[test]
+    fn string_claim_matches_only_the_exact_top_level_value() {
+        let payload = br#"{"nonce":"abc","aud":"https://v","sd_hash":"h"}"#;
+        assert!(string_claim_equals(payload, "nonce", "abc"));
+        assert!(string_claim_equals(payload, "aud", "https://v"));
+        // The closing quote pins the full value: neither a prefix nor a longer value matches.
+        assert!(!string_claim_equals(payload, "nonce", "ab"));
+        assert!(!string_claim_equals(payload, "nonce", "abcd"));
+        // An absent key never matches.
+        assert!(!string_claim_equals(payload, "iss", "abc"));
+    }
+
+    #[test]
+    fn a_claim_nested_inside_another_value_is_not_matched() {
+        // The OLD substring scan matched `"nonce":"evil"` anywhere — including inside a nested
+        // object — diverging from a real JSON parser that sees the top-level `nonce` = "real".
+        let nested_obj = br#"{"x":{"nonce":"evil"},"nonce":"real"}"#;
+        assert!(!string_claim_equals(nested_obj, "nonce", "evil"));
+        assert!(string_claim_equals(nested_obj, "nonce", "real"));
+        // Same for a nested array.
+        let nested_arr = br#"{"x":["nonce","evil"],"nonce":"real"}"#;
+        assert!(!string_claim_equals(nested_arr, "nonce", "evil"));
+        assert!(string_claim_equals(nested_arr, "nonce", "real"));
+    }
+
+    #[test]
+    fn a_duplicate_key_fails_closed() {
+        // RFC 8259 leaves duplicate-name behavior unspecified; the substring scan would match
+        // whichever it found, diverging from the verifier. The scanner rejects duplicates outright.
+        let dup = br#"{"nonce":"A","nonce":"B"}"#;
+        assert!(!string_claim_equals(dup, "nonce", "A"));
+        assert!(!string_claim_equals(dup, "nonce", "B"));
+        // iat likewise: a duplicated numeric claim is rejected rather than first-match-wins.
+        assert_eq!(parse_iat_claim(br#"{"iat":111,"iat":1700000000}"#), None);
+    }
+
+    #[test]
+    fn a_non_string_value_is_not_a_string_claim() {
+        assert!(!string_claim_equals(br#"{"nonce":123}"#, "nonce", "123"));
+        assert!(!string_claim_equals(br#"{"nonce":true}"#, "nonce", "true"));
+        assert!(!string_claim_equals(
+            br#"{"nonce":{"v":"x"}}"#,
+            "nonce",
+            "x"
+        ));
+    }
+
+    #[test]
+    fn malformed_payloads_fail_closed() {
+        assert!(!string_claim_equals(br#"not json"#, "nonce", "x"));
+        assert!(!string_claim_equals(br#"["nonce","x"]"#, "nonce", "x")); // array, not an object
+        assert!(!string_claim_equals(br#"{"nonce":"x""#, "nonce", "x")); // unterminated object
+        assert!(!string_claim_equals(
+            br#"{"nonce":"x"}trailing"#,
+            "nonce",
+            "x"
+        )); // trailing bytes
+        assert!(!string_claim_equals(br#"{}"#, "nonce", "x"));
+    }
+
+    #[test]
+    fn an_escaped_value_in_a_matched_claim_fails_closed() {
+        // The fail-closed promise behind `string_claim_equals`: a value carrying a JSON `\`-escape can
+        // never equal the escape-free expected value. Here `aud` is written with escaped slashes
+        // `https:\/\/…` — valid JSON for the same string, but not byte-identical to the expected
+        // client_id — so the audience check rejects it rather than treating it as a match.
+        let header = br#"{"alg":"ES256","typ":"kb+jwt"}"#;
+        let payload = br#"{"aud":"https:\/\/verifier.eudi.example","nonce":"n","iat":1700000000}"#;
+        let mut msg = URL_SAFE_NO_PAD.encode(header).into_bytes();
+        msg.push(b'.');
+        msg.extend_from_slice(URL_SAFE_NO_PAD.encode(payload).as_bytes());
+        assert!(matches!(
+            assert_audience(&msg, VERIFIER_CLIENT_ID),
+            Err(GateError::AudienceMismatch)
+        ));
+    }
+
+    #[test]
+    fn truncated_payloads_fail_closed_without_panicking() {
+        // Truncation is the classic hand-written-parser crash site; every prefix must return false,
+        // never panic (no out-of-bounds index, no escape running past the end).
+        for payload in [
+            &b"{"[..],
+            &b"{\"nonce\""[..],        // key, no colon/value
+            &b"{\"nonce\":\"a"[..],    // unterminated string value
+            &b"{\"nonce\":\"a\\"[..],  // trailing backslash mid-escape
+            &b"{\"nonce\":\"a\","[..], // value closed, dangling comma
+            &b""[..],
+        ] {
+            assert!(!string_claim_equals(payload, "nonce", "a"));
+        }
+    }
+
+    #[test]
+    fn iat_is_read_only_from_the_top_level_member() {
+        // A nested `iat` is skipped; the top-level one is read.
+        assert_eq!(
+            parse_iat_claim(br#"{"x":{"iat":111},"iat":1700000000}"#),
+            Some(1_700_000_000)
+        );
+        // A numeric token with a sign/fraction/exponent is not a bare NumericDate integer.
+        assert_eq!(parse_iat_claim(br#"{"iat":-5}"#), None);
+        assert_eq!(parse_iat_claim(br#"{"iat":1.5}"#), None);
+        assert_eq!(parse_iat_claim(br#"{"iat":1e3}"#), None);
     }
 }
