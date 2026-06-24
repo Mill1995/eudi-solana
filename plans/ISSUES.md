@@ -9,7 +9,14 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0005 · Phase-2 · Adversarial security audit — 11 confirmed findings (1 high, 8 medium, 2 low)
-- **Status:** AWAITING USER REVIEW (opened 2026-06-23)
+
+- **Status:** RESOLVED · 2026-06-24 — all confirmed findings remediated and verified. F2/F6/F7
+  (batch 1), F1/F3 (batch 2), F4/F5 (batch 3) implemented test-first per the recorded Decision; F8 =
+  [ISSUE-0004] (RESOLVED). The pending out-of-sandbox confirmation is done: the freshly-built `.so`
+  (post-F1/F3/F4/F5) passes the full `cargo test -p gate-tests --features bpf-program` primary gate
+  (7 on-chain must-fail + happy-full + the F1/F3/F5/F6 negatives), with host `cargo test --workspace`
+  - clippy `--all-features -D warnings` + deny clean. The optional upstream SAN/`iss` filing (Option 4)
+    is tracked under [ISSUE-0003] and does not gate Phase 2.
 - **Blocks:** nothing today — the deployed gate has **0 critical** findings and no forgery/replay/
   signer/expiry/audience bypass against a correctly-operated live system (the litesvm must-fail suite
   holds). The findings are fail-open-**under-conditions**, defense-in-depth, a DoS, and test/CI gaps.
@@ -17,7 +24,6 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   against source, 32 false positives refuted) of the on-chain gate + off-chain stack + tests. Run
   against the working tree incl. the uncommitted off-chain issuer verification. Confirmed findings,
   de-duplicated, with suggested disposition:
-
   - **F1 [HIGH] Registry admin = first caller (init_issuer_registry front-run).** `init_issuer_registry`
     sets `registry.admin = signer` with no authority guard (`lib.rs:91-96,206-223`); the singleton PDA
     is seeded only by `[b"issuer_registry"]`. On a fresh deploy an attacker can front-run the operator's
@@ -29,7 +35,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
     sign-off._
   - **F2 [HIGH/process] CI never runs the bpf-program primary gate.** `.github/workflows/ci.yml` runs
     only `cargo test --workspace` (no `bpf-program` feature, no `anchor build`); the e2e workflow defers
-    deploy. So the litesvm dispatched-handler tests — *the* primary acceptance gate — are unverified in
+    deploy. So the litesvm dispatched-handler tests — _the_ primary acceptance gate — are unverified in
     automation (only manual/local). This is why the missing negatives below went unnoticed. **Fix:** a
     CI job that runs `anchor build` then `cargo test -p gate-tests --features bpf-program`.
   - **F3 [MEDIUM] Issuer revocation does not cascade.** `remove_trusted_issuer` closes the
@@ -66,7 +72,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   next as the two genuinely security-relevant gate changes; then F4, F5. Each as its own red→green task.
 - **Progress (2026-06-24):** **F2/F6/F7 remediated** (user-chosen first batch; adversarially re-verified
   non-vacuous). F2 — a `gate-bpf` CI job builds the `.so` and runs `cargo test -p gate-tests --features
-  bpf-program` (the primary gate now runs in CI). F6 — must-fail negatives for the `program_id`
+bpf-program` (the primary gate now runs in CI). F6 — must-fail negatives for the `program_id`
   introspection guard (6007, host) and the nonce/holder-binding PDA-substitution guards (6008/6010,
   bpf). F7 — `@eudi/adapter-solana` `holderKeyHash` + a Rust↔TS KAT.
 - **Progress (2026-06-24, batch 2): F1 + F3 implemented test-first; all in-sandbox gates green
@@ -79,13 +85,13 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   account; `assert_holder_trusted` re-derives it from the `HolderBinding`'s stored issuer and
   requires it to still exist, so revoking an issuer cascades to its holders (`UntrustedIssuer`). New
   `IssuerAttestationPdaMismatch` (6011) guard + a revocation-cascade bpf test (with positive control)
-  + an attestation-substitution must-fail. **Pending: the USER must `anchor build` (out-of-sandbox)
-  then `cargo test -p gate-tests --features bpf-program` to confirm the bpf tests pass — the program
-  changed, so the on-disk `.so` is stale.** The F1 adversarial review caught a sibling-test regression
-  (`phase2_issuer_attestation.rs` init paths needed the upgrade-authority setup) — fixed.
-  **Off-chain follow-up:** the gate tx is now 6 accounts (…, `holder_binding`, `issuer_attestation`,
-  `system_program`); the off-chain/TS builder (already stale per [ISSUE-0004], deferred to P2-T19)
-  must add `issuer_attestation` as the 5th account when P2-T19 builds the condition-7 TS path.
+  - an attestation-substitution must-fail. **Pending: the USER must `anchor build` (out-of-sandbox)
+    then `cargo test -p gate-tests --features bpf-program` to confirm the bpf tests pass — the program
+    changed, so the on-disk `.so` is stale.** The F1 adversarial review caught a sibling-test regression
+    (`phase2_issuer_attestation.rs` init paths needed the upgrade-authority setup) — fixed.
+    **Off-chain follow-up:** the gate tx is now 6 accounts (…, `holder_binding`, `issuer_attestation`,
+    `system_program`); the off-chain/TS builder (already stale per [ISSUE-0004], deferred to P2-T19)
+    must add `issuer_attestation` as the 5th account when P2-T19 builds the condition-7 TS path.
 - **Progress (2026-06-24, batch 3): F4 + F5 implemented test-first; all in-sandbox gates green + each
   adversarially re-verified (PASS, no must-fix).** F4 — the on-chain KB-JWT claim matching is now a
   minimal compact-JSON top-level-member scanner (`binding.rs::object_member`) instead of a
@@ -109,6 +115,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0004 · P2-T19 · Phase-1 validator e2e broken by gate condition 7 (issuer trust)
+
 - **Status:** RESOLVED · 2026-06-24 — `phase1.e2e.spec.ts` rebuilt onto the shared 6-account gate-tx
   builder + the trusted-issuer bootstrap; `pnpm --filter @eudi/e2e test` is 17/17 green on a real
   validator (P2-T19). The fix is the reusable `e2e/src/gate-tx.ts` + `registry-setup.ts` builders, not
@@ -143,6 +150,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0003 · P2-T09 · Credo holder rejects the EUDI test issuer (cert SAN ≠ iss)
+
 - **Status:** RESOLVED · 2026-06-24 — the re-probe of the live issuer (the P2-T09-start mandate)
   confirms the SAN ≠ `iss` bug PERSISTS (a fresh PID re-fetched 2026-06-24 still has
   `iss = https://backend.issuer.eudiw.dev` and a DS cert whose only SAN is `DNS:issuer.eudiw.dev`).
@@ -154,9 +162,13 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   `scripts/probe-eudi-issuer.ts`, 2026-06-24): the canonical SD-JWT VC issuer `issuer-backend.eudiw.dev`
   (`PID DS - 04`) is internally consistent, while the documented `issuer.eudiw.dev` offer flow issues
   credentials whose `iss` (`backend.issuer.eudiw.dev`) is in no SAN of its `PID DS - 01` leaf — a real
-  but **narrowly-scoped, low-urgency** defect (likely a stale signer). **Upstream filing is optional /
-  the user's call** (and must be scoped to that path); the PoC's receive blocker — this issue — is
-  resolved regardless, and `iss`-vs-SAN is never checked on-chain or off-chain in this design.
+  but **narrowly-scoped, low-urgency** defect (a reverse-proxy hostname leak — DS-01/DS-04 share the CA
+  and validity window, so not a stale cert). **Already tracked upstream — no filing needed:**
+  [`eudi-srv-web-issuing-eudiw-py` #161](https://github.com/eu-digital-identity-wallet/eudi-srv-web-issuing-eudiw-py/issues/161)
+  (opened 2026-05-11; maintainer-confirmed 2026-05-20 that `iss` should be `https://issuer.eudiw.dev`,
+  fix pending) — confirming our reconciliation, the repo, and the chosen fix. The Option-4 action is
+  CLOSED. The PoC's receive blocker — this issue — is resolved regardless (`iss`-vs-SAN is never checked
+  on-chain or off-chain in this design).
 - **Opened:** 2026-06-21
 - **Blocks:** P2-T09 (automated real `issuer.eudiw.dev` OpenID4VCI receive flow). Does **not** block
   P1-T03 — the offline fixture was captured via the workaround below.
@@ -164,8 +176,8 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   document-signer cert whose only SAN is `issuer.eudiw.dev`, but sets the credential `iss` to
   `https://backend.issuer.eudiw.dev`. Credo 0.7's OpenID4VCI holder strict-verifies every received
   credential (`SdJwtVcService.assertValidX5cJwtIssuer`), which requires the `iss` host to match a
-  cert SAN-URI/SAN-DNS — so `requestCredentials` throws *"The 'iss' claim … does not match a
-  'SAN-URI' name …"*. The credential is otherwise valid and bound to our key. (There is also no
+  cert SAN-URI/SAN-DNS — so `requestCredentials` throws _"The 'iss' claim … does not match a
+  'SAN-URI' name …"_. The credential is otherwise valid and bound to our key. (There is also no
   EUDI-preprod trust root configured; we trust the presented cert on first use, after which only the
   SAN/`iss` mismatch remains — see `packages/signer-credo/scripts/capture-eudi-fixture.ts`.)
 - **Why it matters:** Phase 2's headline flow receives a real EUDI credential into the holder, and
@@ -194,6 +206,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0002 · scaffold · cargo-deny advisories ignored (transitive Solana deps)
+
 - **Status:** RESOLVED · 2026-06-20 · user accepted the justified `ignore` list (Option 1); re-audit on each Solana/Anchor bump.
 - **Opened:** 2026-06-20
 - **Blocks:** nothing (resolved so CI is green); flagged for a security decision.
@@ -220,7 +233,11 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0001 · scaffold · git init + toolchain install are sandbox-blocked
-- **Status:** AWAITING USER REVIEW
+
+- **Status:** RESOLVED · 2026-06-24 — obsolete (Option 1). The repo is initialized (40+ commits) and
+  the Solana/Anchor toolchain is installed: `anchor`, `cargo-build-sbf`, and `solana` resolve, and the
+  bpf-program gate builds + runs the deployed `.so`. The one-time bootstrap was done by the user; the
+  agent now runs cargo/pnpm/anchor against the live toolchain.
 - **Opened:** 2026-06-20
 - **Blocks:** the initial commit; full Rust compilation; `anchor build`; the on-chain e2e.
 - **What happened:** During the scaffold pass, the command sandbox denies writes to `.git/`
@@ -240,7 +257,7 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   3. Defer entirely until Phase 0 begins.
 - **Recommendation:** Option 1 for the one-time toolchain bootstrap + `git init`; thereafter the
   agent can run cargo/pnpm/anchor inside the sandbox (repo-dir and `~/.cargo` are writable).
-- **Decision:** _(user fills in)_
+- **Decision:** Option 1 (user, 2026-06-20) — bootstrap run out-of-sandbox; resolved.
 
 ---
 

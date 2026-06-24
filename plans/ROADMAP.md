@@ -16,14 +16,14 @@ The work is decomposed into 5 phases, each gated by tests (see [`PROCESS.md`](PR
 
 ## Progress
 
-| Phase | Done | Total | Gate met |
-|-------|------|-------|----------|
-| 0 — Hello world      | 11 | 11 | ☑ |
-| 1 — Tracer bullet    | 9 | 9  | ☑ |
-| 2 — Harden the core  | 18 | 21 | ☐ |
-| 3 — Showcase         | 0 | 5  | ☐ |
-| 4 — Real phone wallet| 0 | 6  | ☐ |
-| **Total**            | 38 | 52 | |
+| Phase                 | Done | Total | Gate met |
+| --------------------- | ---- | ----- | -------- |
+| 0 — Hello world       | 11   | 11    | ☑        |
+| 1 — Tracer bullet     | 9    | 9     | ☑        |
+| 2 — Harden the core   | 21   | 21    | ☑        |
+| 3 — Showcase          | 0    | 5     | ☐        |
+| 4 — Real phone wallet | 0    | 6     | ☐        |
+| **Total**             | 41   | 52    |          |
 
 Open issues awaiting review: see [`ISSUES.md`](ISSUES.md).
 Must-fail coverage (Phase 2): 7 / 7 on-chain negatives green + the off-chain claim-swap rejection at the verifier (P2-T17) green.
@@ -33,7 +33,7 @@ Run `pnpm progress` (or `bash scripts/progress.sh`) for live counts.
 
 - [x] **[Phase 0 — Hello world](phase-0-hello-world.md)** · hand-rolled ES256 verified by the precompile on litesvm + validator; tampered/high-S provably fail.
 - [x] **[Phase 1 — Tracer bullet](phase-1-tracer-bullet.md)** · a real Credo-emitted SD-JWT VC KB-JWT gates a Solana action end-to-end. _Kills the #1 integration risk._
-- [ ] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer all provably fail on-chain; claim-swap (`sd_hash`) fails off-chain at the verifier; full real flow. _THE reusable artifact._
+- [x] **[Phase 2 — Harden the core](phase-2-harden-core.md)** · replay / wrong-signer / stale / expired / wrong-aud / unknown-issuer all provably fail on-chain; claim-swap (`sd_hash`) fails off-chain at the verifier; full real flow. _THE reusable artifact._
 - [ ] **[Phase 3 — Showcase](phase-3-showcase.md)** · scripted human-authorization-for-agents policy agent + CLI + minimal web viz.
 - [ ] **[Phase 4 — Real phone wallet + funding](phase-4-real-phone-wallet.md)** · France Identité / EasyPID; stretch EVM adapter; Superteam/Colosseum.
 
@@ -49,11 +49,11 @@ verifier** (ADR-0006), so the claim-swap negative is an off-chain/e2e check. Hit
 
 ## Toolchain (pinned, validated 2026-06-20)
 
-| tool | version | notes |
-|------|---------|-------|
-| rustc | 1.95.0 | `rust-toolchain.toml` |
-| Solana CLI (Agave) | 4.0.3 | `Anchor.toml`, `.tool-versions` |
-| Anchor | 1.0.2 (avm) | `Anchor.toml` |
-| Node / pnpm | 22 / 11.5.2 | `.nvmrc`, `package.json` |
-| on-chain crates | anchor-lang 1.0.2 · litesvm 0.13.0 · solana-{keypair,signer,transaction} 3.x · solana-secp256r1-program 3.0.0 · agave-feature-set 4.0.0 | matrix builds + smoke test green; `Cargo.lock` committed |
-| TS deps | typescript 6.0.3 · vitest 4.1.9 · oxlint 1.70.0 · oxfmt 0.55.0 · @solana/web3.js 1.98.4 · @noble/curves 2.2.0 | pinned exact |
+| tool               | version                                                                                                                                 | notes                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| rustc              | 1.95.0                                                                                                                                  | `rust-toolchain.toml`                                    |
+| Solana CLI (Agave) | 4.0.3                                                                                                                                   | `Anchor.toml`, `.tool-versions`                          |
+| Anchor             | 1.0.2 (avm)                                                                                                                             | `Anchor.toml`                                            |
+| Node / pnpm        | 22 / 11.5.2                                                                                                                             | `.nvmrc`, `package.json`                                 |
+| on-chain crates    | anchor-lang 1.0.2 · litesvm 0.13.0 · solana-{keypair,signer,transaction} 3.x · solana-secp256r1-program 3.0.0 · agave-feature-set 4.0.0 | matrix builds + smoke test green; `Cargo.lock` committed |
+| TS deps            | typescript 6.0.3 · vitest 4.1.9 · oxlint 1.70.0 · oxfmt 0.55.0 · @solana/web3.js 1.98.4 · @noble/curves 2.2.0                           | pinned exact                                             |

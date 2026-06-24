@@ -55,7 +55,7 @@ Hitting this de-risks ~80% of every idea in the design note.
     `sd_hash` recomputes to the disclosure digest and the verifier accepts it.
   - **Acceptance:** the verifier confirms `sd_hash` for the shown claims as part of standard SD-JWT
     presentation validation; the on-chain gate does NOT recompute it.
-  - **Resolved (2026-06-22):** `sd_hash` seals disclosure *content*, which is the verifier's hemisphere
+  - **Resolved (2026-06-22):** `sd_hash` seals disclosure _content_, which is the verifier's hemisphere
     under Option A — the gate does binding verification and never reads a disclosure, and the 3770-byte
     preimage can't fit a 1232-byte tx anyway. Moved off-chain; resolves an inconsistency in the design
     note. See [`../docs/plan/adr/0006-sd-hash-verified-off-chain.md`](../docs/plan/adr/0006-sd-hash-verified-off-chain.md).
@@ -90,7 +90,7 @@ Hitting this de-risks ~80% of every idea in the design note.
     derivation scheme (5 host tests, default `cargo test --workspace`); its `crud` module (bpf) drives
     admin add → look up (deserialize the stored issuer) → remove, plus the non-admin rejection.
     **In-sandbox GREEN:** `cargo test --workspace` (5 host) + clippy `--all-targets --all-features
-    -D warnings` + fmt + deny. **BPF GREEN (user-run 2026-06-22):** `anchor build` +
+-D warnings` + fmt + deny. **BPF GREEN (user-run 2026-06-22):** `anchor build` +
     `cargo test -p gate-tests --features bpf-program` → the `crud` tests pass (admin add → look up →
     remove, and the non-admin add reverts with `UnauthorizedRegistryAdmin` / Custom 6009); the full
     bpf suite (incl. P2-T00/T02) stays green. (List = off-chain `getProgramAccounts` over
@@ -114,7 +114,7 @@ Hitting this de-risks ~80% of every idea in the design note.
     attested holder). The 3 bpf happy tests (program-invocation, nonce-consume, expiry) + the shared
     `gate_instructions` now register + attest the test holder via `gate_loaded_svm_with_trusted_holder`.
     **In-sandbox GREEN:** `cargo test --workspace` (host) + clippy `--all-targets --all-features
-    -D warnings` + fmt + deny. **BPF GREEN (user-run 2026-06-23):** `anchor build` +
+-D warnings` + fmt + deny. **BPF GREEN (user-run 2026-06-23):** `anchor build` +
     `cargo test -p gate-tests --features bpf-program` → all 3 `phase2_issuer_attestation::bpf` tests
     pass (attest creates the bridge / unregistered-issuer rejected / gate accepts an attested holder),
     and the rippled happy tests (program-invocation, nonce-consume, expiry) stay green under condition 7.
@@ -132,7 +132,7 @@ Hitting this de-risks ~80% of every idea in the design note.
     the full holder↔verifier exchange and asserts the verifier echoes the nonce, emits
     `client_id == VERIFIER_CLIENT_ID` (gate condition 4), and round-trips the presentation verbatim.
     `docker-compose.yml` pinned to `v0.6.5@sha256:9068…a0f` (digest verified via `docker buildx
-    imagetools inspect`), client_id set to the gate constant via the `pre-registered` scheme, stale
+imagetools inspect`), client_id set to the gate constant via the `pre-registered` scheme, stale
     `AUTHORIZATIONSIGNEDRESPONSEALG` env removed. Flow + the aud/client_id design decision documented
     in `docs/protocol/verifier-flow.md`; API contract verified against the v0.6.5 source
     (InitTransaction/WalletApi/GetWalletResponse.kt). Host port defaults to 8081 (`VERIFIER_HOST_PORT`
@@ -172,10 +172,11 @@ Hitting this de-risks ~80% of every idea in the design note.
     through the full holder→verifier→gate pipeline — `pnpm --filter @eudi/e2e test` 17/17 (the
     P2-T19 real flow) + the off-chain bridge KATs (issuerId/holderKeyHash) unchanged (same CA root +
     device key), in-sandbox vitest 98/98. The SAN/`iss` mismatch reproduces on this offer flow and is
-    documented upstream (`docs/upstream/eudi-issuer-san-iss-mismatch.md`) — but a validation found a
-    parallel backend (`issuer-backend.eudiw.dev`, leaf `PID DS - 04`) that is consistent, so that report
-    needs reconciliation before filing; [ISSUE-0003] RESOLVED (the PoC's receive blocker is — via
-    off-chain verify — independent of the upstream filing).
+    documented in `docs/upstream/eudi-issuer-san-iss-mismatch.md`; it is **already tracked upstream** as
+    `eudi-srv-web-issuing-eudiw-py` #161 (maintainer-confirmed 2026-05-20 — `iss` should be
+    `https://issuer.eudiw.dev`, fix pending), so no separate filing is needed (Option-4 CLOSED).
+    [ISSUE-0003] RESOLVED (the PoC's receive blocker is — via off-chain verify — independent of the
+    upstream fix).
 
 - [x] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)
   - **Verifying test:** `tests/gate/tests/phase2_happy_full.rs` (**L**)
@@ -231,7 +232,7 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Acceptance:** the real flow (Credo ↔ verifier ↔ issuer.eudiw.dev ↔ gate) passes on a real validator, and replay/expired negatives fail there too — matching litesvm.
   - **Depends on:** P2-T09, P2-T11, P2-T14 · **Type:** must-fail/e2e · **Status:** ✅ 2026-06-24 ·
     `f09c0d4` (wiring) + `f6fbc7a` (clock-skew/cleanup fix) · _e2e GREEN (user-run)_ — `pnpm --filter @eudi/e2e
-    test` → **17/17 pass** on a real `solana-test-validator` + the docker verifier: `phase2-real-flow`
+test` → **17/17 pass** on a real `solana-test-validator` + the docker verifier: `phase2-real-flow`
     drives the full flow (verifier validates the real PID off-chain → the SAME commitment gates the
     KB-JWT on-chain through the 6-account condition-7 tx) and the validator negatives **replay →
     `NonceConsumed` (6003)** and **expired → `Expired` (6004)**, plus `phase1` (happy + wrong-signer →
@@ -249,23 +250,20 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Verifying test:** all `tests/gate/tests/phase2_*` + `phase0` negatives + `phase2.e2e` green
   - **Acceptance:** the IFF holds — positive passes AND all negatives provably fail: 7 on-chain (litesvm) plus the off-chain claim-swap rejection at the verifier (P2-T17). Recorded verbatim in the Status note; reported to the user before Phase 3.
   - **Depends on:** P2-T11, P2-T12, P2-T13, P2-T14, P2-T15, P2-T16, P2-T17, P2-T18, P2-T19
-  - **Type:** gate · **Status:** ✅ 2026-06-24 — **the IFF holds.** Verbatim run (2026-06-24):
-    - **litesvm primary gate** (`cargo test -p gate-tests --features bpf-program`): **59 passed, 0
-      failed** across 26 binaries — the IFF-positive `phase2_happy_full` plus the **7 on-chain
-      must-fail**, each asserting a SPECIFIC `GateError`: `phase2_replay`→`NonceConsumed` (6003),
-      `phase2_wrong_signer`→`SignerMismatch` (6000), `phase2_stale_nonce`→`CommitmentMismatch` (6001),
-      `phase2_expired`→`Expired` (6004) / `NotYetValid` (6005), `phase2_wrong_audience`→
-      `AudienceMismatch` (6002), `phase2_unknown_issuer`→`UntrustedIssuer` (6006),
-      `phase2_tamper_high_s_parity` (tamper + high-S rejected at the precompile); plus the phase0
-      negatives and the F6/F5/F3 guards (PDA-substitution, prefund, revocation-cascade).
-    - **host** `cargo test --workspace`: all green; `cargo clippy --all-targets --all-features -D
-      warnings`: clean.
-    - **e2e** (`pnpm --filter @eudi/e2e test`, user-run on a real validator + docker verifier):
-      **17/17** — the validator full flow (verifier validates the real PID off-chain → the gate accepts
-      on-chain over the same commitment) + replay/expired parity, AND the **8th, off-chain** negative:
-      the **claim-swap** rejected at the verifier (P2-T17, ADR-0006).
-    - **TS unit/contract** (`vitest`): 98 passed.
+  - **Type:** gate · **Status:** ✅ 2026-06-24 — **the IFF holds.** Verbatim run (2026-06-24): - **litesvm primary gate** (`cargo test -p gate-tests --features bpf-program`): **59 passed, 0
+    failed** across 26 binaries — the IFF-positive `phase2_happy_full` plus the **7 on-chain
+    must-fail**, each asserting a SPECIFIC `GateError`: `phase2_replay`→`NonceConsumed` (6003),
+    `phase2_wrong_signer`→`SignerMismatch` (6000), `phase2_stale_nonce`→`CommitmentMismatch` (6001),
+    `phase2_expired`→`Expired` (6004) / `NotYetValid` (6005), `phase2_wrong_audience`→
+    `AudienceMismatch` (6002), `phase2_unknown_issuer`→`UntrustedIssuer` (6006),
+    `phase2_tamper_high_s_parity` (tamper + high-S rejected at the precompile); plus the phase0
+    negatives and the F6/F5/F3 guards (PDA-substitution, prefund, revocation-cascade). - **host** `cargo test --workspace`: all green; `cargo clippy --all-targets --all-features -D
+warnings`: clean. - **e2e** (`pnpm --filter @eudi/e2e test`, user-run on a real validator + docker verifier):
+    **17/17** — the validator full flow (verifier validates the real PID off-chain → the gate accepts
+    on-chain over the same commitment) + replay/expired parity, AND the **8th, off-chain** negative:
+    the **claim-swap** rejected at the verifier (P2-T17, ADR-0006). - **TS unit/contract** (`vitest`): 98 passed.
     The headline gate is met (the 7 on-chain + the off-chain claim-swap all provably fail; the positive
-    passes). **Phase 2 = 20/21** — only **P2-T09** is open, and its acceptance (a real PID through the
-    full pipeline) is itself demonstrated by this run; the lone gap is a FRESH live receive
-    ([ISSUE-0003]), a user call. Reported to the user; Phase 3 awaits their go.
+    passes). **Phase 2 = 21/21** — P2-T09 closed 2026-06-24 (fresh live PID received + full pipeline
+    e2e green; [ISSUE-0003] RESOLVED). The upstream SAN/`iss` defect is already tracked upstream
+    (`eudi-srv-web-issuing-eudiw-py` #161, maintainer-confirmed) — no filing needed, and it does not
+    gate Phase 2. Reported to the user; Phase 3 awaits their go.
