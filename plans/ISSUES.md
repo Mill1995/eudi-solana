@@ -109,7 +109,10 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0004 · P2-T19 · Phase-1 validator e2e broken by gate condition 7 (issuer trust)
-- **Status:** DEFERRED → P2-T19 (user decision 2026-06-22)
+- **Status:** RESOLVED · 2026-06-24 — `phase1.e2e.spec.ts` rebuilt onto the shared 6-account gate-tx
+  builder + the trusted-issuer bootstrap; `pnpm --filter @eudi/e2e test` is 17/17 green on a real
+  validator (P2-T19). The fix is the reusable `e2e/src/gate-tx.ts` + `registry-setup.ts` builders, not
+  throwaway TS — exactly option (b).
 - **Opened:** 2026-06-22
 - **Blocks:** nothing on the primary path. `pnpm verify` and the default `cargo test` stay green; the
   litesvm `bpf-program` suite (the PRIMARY gate) fully covers condition 7. Only the user-run
