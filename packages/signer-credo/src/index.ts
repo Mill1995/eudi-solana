@@ -11,6 +11,7 @@ export { presentOverChallenge } from "./present";
 export type { PresentOverChallengeOptions } from "./present";
 export { CredoSigner, normalizeLowS } from "./credo-signer";
 export type { CredoSignerOptions } from "./credo-signer";
+export { holderBindingKey } from "./holder-binding";
 export { IssuerTrustError, verifyIssuerSignature, verifyIssuerTrusted } from "./issuer-trust";
 export type {
   DocumentSigner,

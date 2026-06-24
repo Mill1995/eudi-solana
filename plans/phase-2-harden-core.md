@@ -145,6 +145,20 @@ Hitting this de-risks ~80% of every idea in the design note.
   - **Verifying test:** `e2e/test/phase2-real-credential.e2e.spec.ts` (**E**)
   - **Acceptance:** a real PID/EHIC `dc+sd-jwt` credential passes the full holder→verifier→gate pipeline.
   - **⚠ Blocked by [ISSUE-0003](ISSUES.md):** Credo 0.7 rejects the EUDI test issuer (cert SAN ≠ `iss`). Before coding, **re-test the live issuer** (may be fixed); if not, receive without in-wallet verify + verify the issuer off-chain (Option-A), and report the SAN/`iss` mismatch upstream. Deferred here from Phase 1 by user decision (2026-06-21).
+  - **Re-scoped to "lean T09" (user decision 2026-06-24):** off-chain issuer verification + the
+    off-chain→on-chain bridge + the Option-4 upstream report; the validator full-flow + the
+    condition-7 TS tx builders move to P2-T19. **In-sandbox slice DONE:** (1) off-chain issuer
+    verification — `8cf626a`; (2) the bridge — `verifyIssuerTrusted` now exposes
+    `trustedRootCertDerSha256` (the on-chain **issuer id** = SHA-256 of the trusted CA-root cert DER,
+    keyed on the stable CA root per the user decision), `signer-credo` gains `holderBindingKey`
+    (extracts the credential's `cnf` as the 33-byte compressed P-256 key), and `@eudi/agent`'s
+    `credentialAttestationInputs` composes them into `{issuerId, holderKeyHash}` for
+    `add_trusted_issuer`/`attest_holder` (KAT-pinned against the real captured PID; tsc + oxlint +
+    oxfmt + the signer-credo specs green in-sandbox; the agent bridge spec runs after `pnpm install`
+    links the new workspace deps); (3) Option-4 upstream report drafted —
+    `docs/upstream/eudi-issuer-san-iss-mismatch.md`. **Remaining (needs the live env):** re-probe the
+    live issuer, the Option-2 Credo receive (manual FormEU, `EUDI_CONFIG_ID=eu.europa.ec.eudi.pid_vc_sd_jwt`),
+    and the real-credential e2e (folds into P2-T19).
   - **Depends on:** P2-T08 · **Type:** happy-path · **Status:**
 
 - [x] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)

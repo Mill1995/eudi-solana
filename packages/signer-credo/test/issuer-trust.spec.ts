@@ -1,4 +1,4 @@
-import { X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -126,6 +126,12 @@ describe("verifyIssuerTrusted: chain the document signer to the eIDAS Trusted-Li
     expect(result.iss).toBe("https://backend.issuer.eudiw.dev");
     expect(result.trustedRootSubject).toContain("PID Issuer CA - UT 02");
     expect(result.documentSigner.certDerSha256).toHaveLength(32);
+    // The on-chain issuer id = SHA-256 of the trusted CA-root cert DER (the bridge's `add_trusted_issuer`
+    // key), keyed on the stable CA root rather than the rotating document signer (user decision 2026-06-24).
+    const expectedIssuerId = new Uint8Array(
+      createHash("sha256").update(new X509Certificate(TRUSTED_CA_PEM).raw).digest(),
+    );
+    expect(result.trustedRootCertDerSha256).toEqual(expectedIssuerId);
   });
 
   it("rejects an issuer that chains to no trusted root", () => {

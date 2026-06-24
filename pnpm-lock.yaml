@@ -63,7 +63,14 @@ importers:
         specifier: workspace:*
         version: link:../signer-mock
 
-  packages/agent: {}
+  packages/agent:
+    dependencies:
+      '@eudi/adapter-solana':
+        specifier: workspace:*
+        version: link:../adapter-solana
+      '@eudi/signer-credo':
+        specifier: workspace:*
+        version: link:../signer-credo
 
   packages/proof-core: {}
 

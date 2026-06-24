@@ -69,6 +69,13 @@ export interface IssuerTrustOptions {
 export interface IssuerTrustResult extends IssuerSignatureResult {
   /** Subject DN of the Trusted-List root (CA) the document signer chained to. */
   readonly trustedRootSubject: string;
+  /**
+   * SHA-256 of the trusted root (CA) certificate's DER — the stable 32-byte on-chain **issuer id**
+   * the off-chain→on-chain bridge attests via `add_trusted_issuer` / `attest_holder` (P2-T06/T07).
+   * Keyed on the CA root (not the document signer, which rotates) so the attestation — and the F3
+   * revocation cascade — survives DS-cert rotation (user decision 2026-06-24).
+   */
+  readonly trustedRootCertDerSha256: Uint8Array;
 }
 
 /** P-256 ECDSA JOSE signature length in bytes (raw `r ‖ s`). */
@@ -285,5 +292,6 @@ export function verifyIssuerTrusted(
     iss,
     documentSigner: describeDocumentSigner(cert),
     trustedRootSubject: root.subject.replaceAll("\n", ", "),
+    trustedRootCertDerSha256: sha256(new Uint8Array(root.raw)),
   };
 }
