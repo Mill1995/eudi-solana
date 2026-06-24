@@ -1,0 +1,34 @@
+/**
+ * The eIDAS Trusted-List anchor for the PoC: the EUDI reference **"PID Issuer CA - UT 02"** — the CA
+ * that signs the PID document-signer certificate carried in `eudi-sdjwt-vc.json`'s issuer JWT `x5c`.
+ *
+ * Provenance (re-fetch to verify):
+ *   curl -sS https://raw.githubusercontent.com/eu-digital-identity-wallet/\
+ *     eudi-srv-web-trustprovider-signer-java/main/server/issuersCertificates/PIDIssuerCA02-UT.cacert.pem
+ *   sha256 = 20111465b14d3d398787dcf26d659b282308fa9da5f238300dcde97746b9d705
+ *   subject = CN=PID Issuer CA - UT 02, O=EUDI Wallet Reference Implementation, C=UT  (valid to 2034-06-20)
+ *
+ * Embedded as a TS constant (not a `*.pem` file) because the CC command sandbox denies reading
+ * `*.pem` paths, which would block running the contract test in-sandbox. It is a PUBLIC reference CA
+ * certificate (no secret material). A real deployment supplies its anchors from the live eIDAS
+ * Trusted List as deployment config, not from this bundled fixture.
+ */
+export const PID_ISSUER_CA_UT_02_PEM = `-----BEGIN CERTIFICATE-----
+MIIC3TCCAoOgAwIBAgIUEwybFc9Jw+az3r188OiHDaxCfHEwCgYIKoZIzj0EAwMw
+XDEeMBwGA1UEAwwVUElEIElzc3VlciBDQSAtIFVUIDAyMS0wKwYDVQQKDCRFVURJ
+IFdhbGxldCBSZWZlcmVuY2UgSW1wbGVtZW50YXRpb24xCzAJBgNVBAYTAlVUMB4X
+DTI1MDMyNDIwMjYxNFoXDTM0MDYyMDIwMjYxM1owXDEeMBwGA1UEAwwVUElEIElz
+c3VlciBDQSAtIFVUIDAyMS0wKwYDVQQKDCRFVURJIFdhbGxldCBSZWZlcmVuY2Ug
+SW1wbGVtZW50YXRpb24xCzAJBgNVBAYTAlVUMFkwEwYHKoZIzj0CAQYIKoZIzj0D
+AQcDQgAEesDKj9rCIcrGj0wbSXYvCV953bOPSYLZH5TNmhTz2xa7VdlvQgQeGZRg
+1PrF5AFwt070wvL9qr1DUDdvLp6a1qOCASEwggEdMBIGA1UdEwEB/wQIMAYBAf8C
+AQAwHwYDVR0jBBgwFoAUYseURyi9D6IWIKeawkmURPEB08cwEwYDVR0lBAwwCgYI
+K4ECAgAAAQcwQwYDVR0fBDwwOjA4oDagNIYyaHR0cHM6Ly9wcmVwcm9kLnBraS5l
+dWRpdy5kZXYvY3JsL3BpZF9DQV9VVF8wMi5jcmwwHQYDVR0OBBYEFGLHlEcovQ+i
+FiCnmsJJlETxAdPHMA4GA1UdDwEB/wQEAwIBBjBdBgNVHRIEVjBUhlJodHRwczov
+L2dpdGh1Yi5jb20vZXUtZGlnaXRhbC1pZGVudGl0eS13YWxsZXQvYXJjaGl0ZWN0
+dXJlLWFuZC1yZWZlcmVuY2UtZnJhbWV3b3JrMAoGCCqGSM49BAMDA0gAMEUCIQCe
+4R9rO4JhFp821kO8Gkb8rXm4qGG/e5/Oi2XmnTQqOQIgfFs+LDbnP2/j1MB4rwZ1
+FgGdpr4oyrFB9daZyRIcP90=
+-----END CERTIFICATE-----
+`;
