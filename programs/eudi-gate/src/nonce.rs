@@ -51,6 +51,16 @@ pub fn derive_nonce_pda(commitment_digest: &[u8; 32]) -> (Pubkey, u8) {
 /// one-time use — a still-unspent nonce is a non-existent account (owned by the System Program), a
 /// spent one is owned by THIS program, so require system-owned (else `NonceConsumed`) — and create
 /// the marker account signed by the PDA, writing its discriminator + bump.
+///
+/// Creation is **prefund-resilient** (security audit F5, ISSUE-0005): `system_program::create_account`
+/// fails if the destination already holds lamports, so a flow observer could pre-fund the
+/// deterministic nonce PDA (the runtime forbids a sub-rent-exempt account, so the cheapest grief is
+/// the 0-data rent-exempt minimum — still less than this account's rent) to permanently block that
+/// exact presentation. Instead — as
+/// Anchor's `init` does — top up only the rent shortfall (`payer → nonce`), then `allocate` + `assign`
+/// the PDA, which tolerate a pre-funded but still System-owned, data-empty account. An attacker can
+/// only transfer lamports to the PDA; allocating data or assigning ownership needs the PDA's own
+/// signature, which only this program can produce.
 pub fn consume_nonce<'info>(
     nonce: &UncheckedAccount<'info>,
     payer: &Signer<'info>,
@@ -66,20 +76,43 @@ pub fn consume_nonce<'info>(
         GateError::NonceConsumed
     );
 
-    let lamports = Rent::get()?.minimum_balance(NonceState::SIZE);
+    let rent = Rent::get()?.minimum_balance(NonceState::SIZE);
     let bump_seed = [bump];
     let signer_seeds: &[&[u8]] = &[NONCE_SEED_PREFIX, commitment_digest, &bump_seed];
-    system_program::create_account(
+
+    // Top up only the shortfall, so an attacker's prefunded lamports cannot make creation fail.
+    let current = nonce_info.lamports();
+    if current < rent {
+        system_program::transfer(
+            CpiContext::new(
+                system_program.key(),
+                system_program::Transfer {
+                    from: payer.to_account_info(),
+                    to: nonce_info.clone(),
+                },
+            ),
+            rent - current,
+        )?;
+    }
+    // Allocate space then claim ownership, both signed by the PDA itself.
+    system_program::allocate(
         CpiContext::new_with_signer(
             system_program.key(),
-            system_program::CreateAccount {
-                from: payer.to_account_info(),
-                to: nonce_info.clone(),
+            system_program::Allocate {
+                account_to_allocate: nonce_info.clone(),
             },
             &[signer_seeds],
         ),
-        lamports,
         NonceState::SIZE as u64,
+    )?;
+    system_program::assign(
+        CpiContext::new_with_signer(
+            system_program.key(),
+            system_program::Assign {
+                account_to_assign: nonce_info.clone(),
+            },
+            &[signer_seeds],
+        ),
         &crate::ID,
     )?;
 

@@ -86,10 +86,25 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   **Off-chain follow-up:** the gate tx is now 6 accounts (…, `holder_binding`, `issuer_attestation`,
   `system_program`); the off-chain/TS builder (already stale per [ISSUE-0004], deferred to P2-T19)
   must add `issuer_attestation` as the 5th account when P2-T19 builds the condition-7 TS path.
-  **F4, F5 remain.**
+- **Progress (2026-06-24, batch 3): F4 + F5 implemented test-first; all in-sandbox gates green + each
+  adversarially re-verified (PASS, no must-fix).** F4 — the on-chain KB-JWT claim matching is now a
+  minimal compact-JSON top-level-member scanner (`binding.rs::object_member`) instead of a
+  position-independent substring scan: it matches a key only at a member boundary, reads its single
+  value, and fails closed on malformed JSON or a duplicate key, closing the parser differential with
+  the off-chain verifier (`nonce`/`aud`/`iat`). Host tests pin the differential (nested decoy,
+  duplicate key, escaped/non-string value, truncated input — each would have passed the old scan); a
+  differential-fuzz against a real JSON parser found no looser case. F5 — `nonce::consume_nonce` is
+  now prefund-resilient (top-up shortfall → `allocate` → `assign`, all PDA-signed), so an attacker
+  pre-funding the deterministic nonce PDA can no longer DoS that presentation; the one-time-use check
+  is unchanged and still precedes any state change. New bpf prefund test. **Pending: the USER's
+  `anchor build` + `cargo test -p gate-tests --features bpf-program` confirms the bpf suite (F1/F3/F5
+  tests + no regression to F4's gate-level use) — F4's own scanner tests are host and already pass.**
+  With F4 + F5 done, **all confirmed findings F1–F7 are remediated**; F8 is [ISSUE-0004] (phase-1 e2e),
+  deferred to P2-T19.
 - **Decision:** F1 → **bind admin to the program upgrade authority** (ProgramData constraint, no
-  hardcoded key); F3 → **add the issuer-attestation re-check at gate time** (revocation cascade).
-  Both decided by the user 2026-06-24. F4/F5: take next, test-first, after F1/F3 are bpf-validated.
+  hardcoded key); F3 → **add the issuer-attestation re-check at gate time** (revocation cascade); F4 →
+  **compact-JSON member scanner**; F5 → **prefund-resilient nonce creation**. All decided/implemented
+  by the user's batches on 2026-06-24. Remaining audit work: none (F8 tracked as ISSUE-0004 / P2-T19).
 
 ---
 
