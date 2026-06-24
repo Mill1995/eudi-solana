@@ -105,21 +105,49 @@ pub fn derive_holder_binding_pda(holder_key_hash: &[u8; 32]) -> (Pubkey, u8) {
     Pubkey::find_program_address(&[HOLDER_BINDING_SEED, holder_key_hash], &crate::ID)
 }
 
-/// Assert the holder key the precompile verified is attested as rooted in a trusted issuer (gate
-/// condition 7).
+/// Assert the holder key the precompile verified is attested as rooted in a *currently*-trusted
+/// issuer (gate condition 7).
 ///
-/// Self-contained address validation (the account is unchecked because its seed is a SHA-256 of the
-/// pubkey, not an IDL-encodable seed): re-derive the canonical binding PDA from
-/// `SHA-256(holder_pubkey)` and require `holder_binding` to be it ([`GateError::HolderBindingPdaMismatch`]),
-/// then require it be owned by this program — a non-existent binding is System-owned, so an
-/// un-attested holder reverts with [`GateError::UntrustedIssuer`].
+/// Self-contained address validation (both accounts are unchecked because their seeds — a SHA-256 of
+/// the pubkey, and the binding's stored issuer — are not IDL-encodable):
+///   1. Re-derive the canonical binding PDA from `SHA-256(holder_pubkey)` and require `holder_binding`
+///      to be it ([`GateError::HolderBindingPdaMismatch`]), then require it be program-owned — a
+///      non-existent binding is System-owned, so an un-attested holder reverts with
+///      [`GateError::UntrustedIssuer`].
+///   2. Read the issuer this holder is bound to, re-derive its attestation PDA, and require
+///      `issuer_attestation` to be it ([`GateError::IssuerAttestationPdaMismatch`] — so a substituted
+///      attestation cannot mask a revoked issuer) and still be program-owned. Revoking an issuer
+///      closes its attestation, so a previously-bridged holder then reverts with
+///      [`GateError::UntrustedIssuer`] — the revocation cascades (security audit F3, ISSUE-0005).
 pub fn assert_holder_trusted(
     holder_binding: &UncheckedAccount,
+    issuer_attestation: &UncheckedAccount,
     holder_pubkey: &[u8; 33],
 ) -> Result<()> {
-    let (expected, _bump) = derive_holder_binding_pda(&holder_key_hash(holder_pubkey));
-    let info = holder_binding.to_account_info();
-    require_keys_eq!(info.key(), expected, GateError::HolderBindingPdaMismatch);
-    require_keys_eq!(*info.owner, crate::ID, GateError::UntrustedIssuer);
+    let (expected_binding, _bump) = derive_holder_binding_pda(&holder_key_hash(holder_pubkey));
+    let binding_info = holder_binding.to_account_info();
+    require_keys_eq!(
+        binding_info.key(),
+        expected_binding,
+        GateError::HolderBindingPdaMismatch
+    );
+    require_keys_eq!(*binding_info.owner, crate::ID, GateError::UntrustedIssuer);
+
+    let binding = {
+        let data = binding_info.try_borrow_data()?;
+        HolderBinding::try_deserialize(&mut &data[..])?
+    };
+    let (expected_attestation, _bump) = derive_attestation_pda(&binding.issuer);
+    let attestation_info = issuer_attestation.to_account_info();
+    require_keys_eq!(
+        attestation_info.key(),
+        expected_attestation,
+        GateError::IssuerAttestationPdaMismatch
+    );
+    require_keys_eq!(
+        *attestation_info.owner,
+        crate::ID,
+        GateError::UntrustedIssuer
+    );
     Ok(())
 }

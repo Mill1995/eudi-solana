@@ -71,9 +71,14 @@ pub mod eudi_gate {
         binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
         binding::assert_audience(&verified, binding::VERIFIER_CLIENT_ID)?;
         binding::assert_within_validity_window(&verified, expiry, Clock::get()?.unix_timestamp)?;
-        // Condition 7: the holder key the precompile verified is attested as rooted in a trusted
-        // issuer. Checked before consuming the nonce, so an untrusted holder reverts cleanly.
-        issuer::assert_holder_trusted(&ctx.accounts.holder_binding, &holder_pubkey)?;
+        // Condition 7: the holder key the precompile verified is attested as rooted in a STILL-
+        // trusted issuer (the attestation is re-checked, so a revoked issuer cascades). Checked
+        // before consuming the nonce, so an untrusted holder reverts cleanly.
+        issuer::assert_holder_trusted(
+            &ctx.accounts.holder_binding,
+            &ctx.accounts.issuer_attestation,
+            &holder_pubkey,
+        )?;
 
         let digest =
             commitment::commitment_digest(&solana_pubkey, &action_tag, &freshness_random, expiry);
@@ -88,6 +93,11 @@ pub mod eudi_gate {
 
     /// Initialize the singleton trusted-issuer registry, recording the signer as its admin (Option
     /// A, gate condition 7). The admin alone may add or remove trusted-issuer attestations.
+    ///
+    /// The signer must be the program's **upgrade authority** (the deployer), enforced by the
+    /// `InitIssuerRegistry` account constraints. This closes the deploy→init front-run: without it,
+    /// any first caller could seize the permanent registry admin (there is no `set_admin`) and forge
+    /// the condition-7 trust anchor (security audit F1, ISSUE-0005).
     pub fn init_issuer_registry(ctx: Context<InitIssuerRegistry>) -> Result<()> {
         let registry = &mut ctx.accounts.registry;
         registry.admin = ctx.accounts.admin.key();
@@ -162,8 +172,15 @@ pub struct VerifyBoundPresentation<'info> {
     /// its canonical address from `SHA-256(holder pubkey)` (the precompile-verified key), requires
     /// this account to match (`HolderBindingPdaMismatch`), and requires it be program-owned — an
     /// un-attested holder's binding is System-owned, so the gate reverts with `UntrustedIssuer`.
-    /// Read-only: the gate only checks existence.
+    /// Read-only: the gate only reads the bound issuer from it.
     pub holder_binding: UncheckedAccount<'info>,
+    /// CHECK: the per-issuer attestation PDA for the issuer the holder is bound to (condition 7
+    /// revocation cascade — security audit F3). `issuer::assert_holder_trusted` re-derives its
+    /// canonical address from the `HolderBinding`'s stored issuer, requires this account to match
+    /// (`IssuerAttestationPdaMismatch`), and requires it still be program-owned — a revoked issuer's
+    /// attestation is closed (System-owned), so its holders' presentations revert with
+    /// `UntrustedIssuer`. Read-only: the gate only checks existence.
+    pub issuer_attestation: UncheckedAccount<'info>,
     /// The System Program, invoked to create the nonce account (signed by the PDA).
     pub system_program: Program<'info, System>,
 }
@@ -204,9 +221,17 @@ pub struct AttestHolder<'info> {
 }
 
 /// Accounts for [`eudi_gate::init_issuer_registry`].
+///
+/// The admin is bound to the program's **upgrade authority** (the deployer): only it may create the
+/// singleton registry, closing the deploy→init front-run where a first caller would otherwise seize
+/// the permanent condition-7 trust anchor (security audit F1, ISSUE-0005). No hardcoded key — the
+/// authority is whatever the deployer set, rotatable via `solana program set-upgrade-authority`. The
+/// registry must therefore be initialized before the program is ever made immutable (an immutable
+/// program has `upgrade_authority_address == None`, which no signer can satisfy).
 #[derive(Accounts)]
 pub struct InitIssuerRegistry<'info> {
     /// The admin authority: signs, pays the registry rent, and is recorded as the registry admin.
+    /// Constrained below to equal the program's upgrade authority.
     #[account(mut)]
     pub admin: Signer<'info>,
     /// The singleton registry config PDA, created here.
@@ -218,6 +243,20 @@ pub struct InitIssuerRegistry<'info> {
         bump,
     )]
     pub registry: Account<'info, IssuerRegistry>,
+    /// This gate program's own account; its `programdata_address` must equal the passed
+    /// `program_data`, tying the upgrade-authority check below to THIS program.
+    #[account(
+        constraint = program.programdata_address()? == Some(program_data.key())
+            @ GateError::UnauthorizedRegistryAdmin,
+    )]
+    pub program: Program<'info, program::EudiGate>,
+    /// The program's ProgramData account: only its `upgrade_authority` (the deployer) may initialize
+    /// the registry. A non-authority reverts with [`GateError::UnauthorizedRegistryAdmin`].
+    #[account(
+        constraint = program_data.upgrade_authority_address == Some(admin.key())
+            @ GateError::UnauthorizedRegistryAdmin,
+    )]
+    pub program_data: Account<'info, ProgramData>,
     /// The System Program, invoked to create the registry account.
     pub system_program: Program<'info, System>,
 }

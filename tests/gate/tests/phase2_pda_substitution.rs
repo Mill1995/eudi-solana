@@ -1,11 +1,14 @@
 //! Phase 2 · security audit F6 (ISSUE-0005) — the gate's account-substitution guards must PROVABLY
 //! fail. `verify_bound_presentation` derives the canonical nonce PDA and holder-binding PDA in-handler
 //! (their seeds are SHA-256 of args / the verified key, not IDL-encodable), then requires the passed
-//! accounts to MATCH. Without a negative test, a refactor weakening either `require_keys_eq!` would
+//! accounts to MATCH. Without a negative test, a refactor weakening any `require_keys_eq!` would
 //! merge green — yet these guards stop an attacker from pointing the gate at an unrelated (e.g.
-//! attacker-prefunded or another holder's) account. This pins both:
+//! attacker-prefunded or another holder's) account. This pins all three:
 //!   - a substituted nonce account ⇒ `GateError::NoncePdaMismatch` (custom code 6008);
-//!   - a substituted holder-binding account ⇒ `GateError::HolderBindingPdaMismatch` (custom code 6010).
+//!   - a substituted holder-binding account ⇒ `GateError::HolderBindingPdaMismatch` (custom code 6010);
+//!   - a substituted issuer-attestation account ⇒ `GateError::IssuerAttestationPdaMismatch` (custom
+//!     code 6011) — stops a still-trusted issuer's attestation from masking the holder's actual
+//!     (possibly revoked) issuer (security audit F3, ISSUE-0005).
 //!
 //! Behind the `bpf-program` cargo feature (loads `target/deploy/eudi_gate.so`); run after
 //! `anchor build` with `cargo test -p gate-tests --features bpf-program`.
@@ -14,9 +17,9 @@
 mod common;
 
 use common::{
-    build_gate_instructions, gate_loaded_svm_with_trusted_holder, gate_program_id,
+    attestation_pda, build_gate_instructions, gate_loaded_svm_with_trusted_holder, gate_program_id,
     holder_binding_pda, nonce_pda, GateTxSpec, GATE_IX_INDEX, HOLDER_BINDING_PDA_MISMATCH_CODE,
-    NONCE_PDA_MISMATCH_CODE,
+    ISSUER_ATTESTATION_PDA_MISMATCH_CODE, NONCE_PDA_MISMATCH_CODE,
 };
 use solana_instruction_error::InstructionError;
 use solana_keypair::Keypair;
@@ -76,5 +79,18 @@ fn a_substituted_holder_binding_account_reverts_with_holder_binding_pda_mismatch
     assert_gate_rejects(
         GateTxSpec::valid().with_holder_binding_account(wrong_binding),
         HOLDER_BINDING_PDA_MISMATCH_CODE,
+    );
+}
+
+#[test]
+fn a_substituted_issuer_attestation_account_reverts_with_issuer_attestation_pda_mismatch() {
+    // The gate ix carries the attestation PDA for some OTHER issuer, not the one the holder is bound
+    // to; assert_holder_trusted re-derives the expected attestation PDA from the binding's stored
+    // issuer and rejects the mismatch — so a still-trusted issuer's attestation cannot be substituted
+    // for the holder's actual (possibly revoked) issuer to defeat the revocation cascade (F3).
+    let wrong_attestation = attestation_pda(&[0x99u8; 32]);
+    assert_gate_rejects(
+        GateTxSpec::valid().with_issuer_attestation_account(wrong_attestation),
+        ISSUER_ATTESTATION_PDA_MISMATCH_CODE,
     );
 }

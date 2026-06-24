@@ -48,6 +48,12 @@ base64 = { workspace = true }
 # instruction bytes from the program's own `eudi_gate::instruction::VerifyBoundPresentation` struct,
 # so the test cannot drift from the handler's discriminator or arg order.
 anchor-lang = { workspace = true }
+# Used only by `common::set_program_upgrade_authority` (bpf-program): rewrite the loaded program's
+# ProgramData header to bind a known upgrade authority (litesvm loads it as `None`), so the F1
+# registry-admin authority test can exercise the upgrade-authority constraint (ISSUE-0005).
+solana-loader-v3-interface = { workspace = true }
+solana-sdk-ids = { workspace = true }
+bincode = { workspace = true }
 
 [lints]
 workspace = true

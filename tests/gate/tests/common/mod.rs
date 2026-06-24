@@ -16,6 +16,7 @@ use litesvm::LiteSVM;
 use solana_clock::Clock;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_keypair::Keypair;
+use solana_loader_v3_interface::state::UpgradeableLoaderState;
 use solana_pubkey::Pubkey;
 use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
 use solana_signer::Signer as _;
@@ -139,6 +140,10 @@ pub struct GateTxSpec {
     /// Override for the holder-binding account the gate ix carries (default: the shared test holder's
     /// PDA). A wrong PDA exercises the `HolderBindingPdaMismatch` guard (account substitution).
     holder_binding_account: Option<Pubkey>,
+    /// Override for the issuer-attestation account the gate ix carries (default: the attestation PDA
+    /// for `TEST_ISSUER`, the issuer the shared test holder is bound to). A wrong PDA exercises the
+    /// `IssuerAttestationPdaMismatch` guard (revocation-cascade account substitution).
+    issuer_attestation_account: Option<Pubkey>,
 }
 
 impl GateTxSpec {
@@ -151,6 +156,7 @@ impl GateTxSpec {
             signature: SignatureMode::LowS,
             nonce_account: None,
             holder_binding_account: None,
+            issuer_attestation_account: None,
         }
     }
 
@@ -188,6 +194,14 @@ impl GateTxSpec {
         self.holder_binding_account = Some(holder_binding_account);
         self
     }
+
+    /// Carry a DIFFERENT issuer-attestation account than the PDA for the holder binding's stored
+    /// issuer → the gate's re-derivation does not match it → `IssuerAttestationPdaMismatch` (the
+    /// revocation-cascade account-substitution guard).
+    pub fn with_issuer_attestation_account(mut self, issuer_attestation_account: Pubkey) -> Self {
+        self.issuer_attestation_account = Some(issuer_attestation_account);
+        self
+    }
 }
 
 /// The real deployed transaction shape, built from a [`GateTxSpec`]: the secp256r1 verify
@@ -196,8 +210,9 @@ impl GateTxSpec {
 /// The KB-JWT signs the commitment folded over `bound_pubkey` + the spec's `signed_freshness`, under
 /// the spec's `signed_aud` and signature mode; the gate ix passes `bound_pubkey` and the spec's
 /// `arg_freshness` as args, names `signer` as the co-signer + rent payer, and carries the nonce PDA
-/// (derived from the ARG commitment), the holder binding for the shared test holder, and the System
-/// Program. The gate ix DATA is built from the program's own `instruction::VerifyBoundPresentation`
+/// (derived from the ARG commitment), the holder binding for the shared test holder, the attestation
+/// PDA for the issuer that holder is bound to (`TEST_ISSUER`), and the System Program. The gate ix
+/// DATA is built from the program's own `instruction::VerifyBoundPresentation`
 /// via `InstructionData::data()`, so the discriminator and arg order cannot drift from the handler.
 ///
 /// This is the ONE canonical builder for every gate program test — the happy path and each
@@ -240,6 +255,9 @@ pub fn build_gate_instructions(
     let holder_binding_account = spec
         .holder_binding_account
         .unwrap_or_else(|| holder_binding_pda(&test_holder_key_hash()));
+    let issuer_attestation_account = spec
+        .issuer_attestation_account
+        .unwrap_or_else(|| attestation_pda(&TEST_ISSUER));
     let gate_ix = Instruction::new_with_bytes(
         *program_id,
         &data,
@@ -248,6 +266,7 @@ pub fn build_gate_instructions(
             AccountMeta::new_readonly(instructions_sysvar(), false),
             AccountMeta::new(nonce_account, false),
             AccountMeta::new_readonly(holder_binding_account, false),
+            AccountMeta::new_readonly(issuer_attestation_account, false),
             AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
         ],
     );
@@ -305,7 +324,10 @@ pub fn attestation_pda(issuer: &[u8; 32]) -> Pubkey {
 }
 
 /// `init_issuer_registry` ix: the admin (signer + payer) creates the registry singleton. Account
-/// order mirrors the `InitIssuerRegistry` context (admin, registry, system_program).
+/// order mirrors the `InitIssuerRegistry` context (admin, registry, program, program_data,
+/// system_program). The program + ProgramData accounts let the gate bind the admin to the program's
+/// upgrade authority (F1); the admin's init only succeeds when the SVM's upgrade authority is set to
+/// it (see [`set_program_upgrade_authority`]).
 pub fn init_registry_ix(admin: &Pubkey) -> Instruction {
     let data = eudi_gate::instruction::InitIssuerRegistry {}.data();
     Instruction::new_with_bytes(
@@ -314,9 +336,50 @@ pub fn init_registry_ix(admin: &Pubkey) -> Instruction {
         vec![
             AccountMeta::new(*admin, true),
             AccountMeta::new(registry_pda(), false),
+            AccountMeta::new_readonly(gate_program_id(), false),
+            AccountMeta::new_readonly(gate_programdata_address(), false),
             AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
         ],
     )
+}
+
+/// The gate program's ProgramData account address (the upgradeable BPF loader's PDA for the
+/// program), rebuilt as the tx-path `solana_pubkey::Pubkey`. The registry-admin authority check
+/// (F1) reads this account's `upgrade_authority`.
+pub fn gate_programdata_address() -> Pubkey {
+    let loader = Pubkey::new_from_array(solana_sdk_ids::bpf_loader_upgradeable::id().to_bytes());
+    Pubkey::find_program_address(&[gate_program_id().as_ref()], &loader).0
+}
+
+/// Bind the loaded program's upgrade authority to `authority`.
+///
+/// litesvm loads every program with `upgrade_authority_address == None` (lib.rs hardcodes it), so
+/// the F1 upgrade-authority constraint can never be satisfied as-loaded. This rewrites only the
+/// program's ProgramData metadata header — preserving the deployment slot and the trailing ELF
+/// bytes — so a chosen deployer key becomes the upgrade authority the gate binds the registry admin
+/// to. Mirrors litesvm's own ProgramData serialization (same `UpgradeableLoaderState` + `bincode`).
+pub fn set_program_upgrade_authority(svm: &mut LiteSVM, authority: &Pubkey) {
+    let programdata = gate_programdata_address();
+    let mut account = svm
+        .get_account(&programdata)
+        .expect("the loaded upgradeable program has a ProgramData account");
+    let metadata_len = UpgradeableLoaderState::size_of_programdata_metadata();
+    let UpgradeableLoaderState::ProgramData { slot, .. } =
+        bincode::deserialize(&account.data[..metadata_len])
+            .expect("ProgramData metadata deserializes")
+    else {
+        panic!("the program's ProgramData account is not in the ProgramData state");
+    };
+    bincode::serialize_into(
+        &mut account.data[..metadata_len],
+        &UpgradeableLoaderState::ProgramData {
+            slot,
+            upgrade_authority_address: Some(*authority),
+        },
+    )
+    .expect("re-serialize the ProgramData metadata with the chosen upgrade authority");
+    svm.set_account(programdata, account)
+        .expect("overwrite the program's ProgramData account");
 }
 
 /// `add_trusted_issuer(issuer)` ix. Account order mirrors the `AddTrustedIssuer` context (admin,
@@ -373,6 +436,9 @@ pub const TEST_ISSUER: [u8; 32] = [0xE1u8; 32];
 /// `GateError::HolderBindingPdaMismatch` is the 11th `#[error_code]` variant (index 10) → 6010.
 pub const HOLDER_BINDING_PDA_MISMATCH_CODE: u32 = 6010;
 
+/// `GateError::IssuerAttestationPdaMismatch` is the 12th `#[error_code]` variant (index 11) → 6011.
+pub const ISSUER_ATTESTATION_PDA_MISMATCH_CODE: u32 = 6011;
+
 /// SHA-256 of the shared test holder's compressed P-256 pubkey — the holder-binding PDA seed.
 pub fn test_holder_key_hash() -> [u8; 32] {
     eudi_gate::issuer::holder_key_hash(&test_pubkey())
@@ -420,6 +486,8 @@ pub fn gate_loaded_svm_with_trusted_holder() -> LiteSVM {
     let admin = Keypair::new();
     svm.airdrop(&admin.pubkey(), 1_000_000_000)
         .expect("airdrop to registry admin");
+    // The registry admin must be the program's upgrade authority (F1); bind it before init.
+    set_program_upgrade_authority(&mut svm, &admin.pubkey());
     send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
         .expect("init issuer registry");
     send_signed(

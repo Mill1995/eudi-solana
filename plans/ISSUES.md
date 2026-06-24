@@ -68,9 +68,28 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   non-vacuous). F2 — a `gate-bpf` CI job builds the `.so` and runs `cargo test -p gate-tests --features
   bpf-program` (the primary gate now runs in CI). F6 — must-fail negatives for the `program_id`
   introspection guard (6007, host) and the nonce/holder-binding PDA-substitution guards (6008/6010,
-  bpf). F7 — `@eudi/adapter-solana` `holderKeyHash` + a Rust↔TS KAT. **F1, F3, F4, F5 remain** (await
-  the decisions above — F1/F3 are interface/design changes to the gate).
-- **Decision:** _(user fills in — the approach for F1/F3, and when to take F4/F5)_
+  bpf). F7 — `@eudi/adapter-solana` `holderKeyHash` + a Rust↔TS KAT.
+- **Progress (2026-06-24, batch 2): F1 + F3 implemented test-first; all in-sandbox gates green
+  (`cargo fmt`/`clippy --all-features`/`test --workspace`/`deny`; bpf suite compiles) + each
+  adversarially re-verified (PASS).** F1 — `init_issuer_registry` binds the admin to the program's
+  **upgrade authority** via Anchor's canonical ProgramData constraint (`UnauthorizedRegistryAdmin`
+  on a non-authority init; the front-run is closed, no hardcoded key). New bpf must-fail + happy
+  tests; the litesvm harness gains `set_program_upgrade_authority` (litesvm loads programs with
+  `upgrade_authority == None`). F3 — `verify_bound_presentation` gains an `issuer_attestation`
+  account; `assert_holder_trusted` re-derives it from the `HolderBinding`'s stored issuer and
+  requires it to still exist, so revoking an issuer cascades to its holders (`UntrustedIssuer`). New
+  `IssuerAttestationPdaMismatch` (6011) guard + a revocation-cascade bpf test (with positive control)
+  + an attestation-substitution must-fail. **Pending: the USER must `anchor build` (out-of-sandbox)
+  then `cargo test -p gate-tests --features bpf-program` to confirm the bpf tests pass — the program
+  changed, so the on-disk `.so` is stale.** The F1 adversarial review caught a sibling-test regression
+  (`phase2_issuer_attestation.rs` init paths needed the upgrade-authority setup) — fixed.
+  **Off-chain follow-up:** the gate tx is now 6 accounts (…, `holder_binding`, `issuer_attestation`,
+  `system_program`); the off-chain/TS builder (already stale per [ISSUE-0004], deferred to P2-T19)
+  must add `issuer_attestation` as the 5th account when P2-T19 builds the condition-7 TS path.
+  **F4, F5 remain.**
+- **Decision:** F1 → **bind admin to the program upgrade authority** (ProgramData constraint, no
+  hardcoded key); F3 → **add the issuer-attestation re-check at gate time** (revocation cascade).
+  Both decided by the user 2026-06-24. F4/F5: take next, test-first, after F1/F3 are bpf-validated.
 
 ---
 

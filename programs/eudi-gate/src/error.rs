@@ -47,4 +47,9 @@ pub enum GateError {
     /// The provided holder-binding account is not the PDA derived from the verified holder key.
     #[msg("Holder-binding account is not the expected PDA for the holder key")]
     HolderBindingPdaMismatch,
+    /// The provided issuer-attestation account is not the PDA derived from the holder binding's
+    /// stored issuer (the revocation-cascade guard — a substituted attestation cannot mask a
+    /// revoked issuer).
+    #[msg("Issuer-attestation account is not the expected PDA for the holder's issuer")]
+    IssuerAttestationPdaMismatch,
 }

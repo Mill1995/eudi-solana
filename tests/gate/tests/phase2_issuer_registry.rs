@@ -14,6 +14,10 @@
 //! stores + looks up + removes a trusted issuer runs the deployed program, so it sits behind the
 //! `bpf-program` feature (run after `anchor build` with `cargo test -p gate-tests --features
 //! bpf-program`).
+//!
+//! The `bpf-program` module also covers the registry-init authority guard (security audit F1,
+//! ISSUE-0005): `init_issuer_registry` binds the admin to the program's upgrade authority, so a
+//! fresh deploy's init cannot be front-run into seizing the permanent registry admin.
 
 #[cfg(feature = "bpf-program")]
 mod common;
@@ -75,10 +79,11 @@ fn registry_and_attestation_pdas_are_disjoint() {
 mod crud {
     use crate::common::{
         add_issuer_ix, attestation_pda, gate_loaded_svm, gate_program_id, init_registry_ix,
-        remove_issuer_ix, send_signed, UNAUTHORIZED_ADMIN_CODE,
+        registry_pda, remove_issuer_ix, send_signed, set_program_upgrade_authority,
+        UNAUTHORIZED_ADMIN_CODE,
     };
     use anchor_lang::AccountDeserialize as _;
-    use eudi_gate::issuer::IssuerAttestation;
+    use eudi_gate::issuer::{IssuerAttestation, IssuerRegistry};
     use solana_instruction_error::InstructionError;
     use solana_keypair::Keypair;
     use solana_signer::Signer as _;
@@ -93,6 +98,8 @@ mod crud {
         let mut svm = gate_loaded_svm();
         svm.airdrop(&admin.pubkey(), 1_000_000_000)
             .expect("airdrop to admin");
+        // The admin must be the program's upgrade authority to initialize the registry (F1).
+        set_program_upgrade_authority(&mut svm, &admin.pubkey());
 
         send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
             .expect("admin initializes the issuer registry");
@@ -144,6 +151,8 @@ mod crud {
         for who in [&admin, &attacker] {
             svm.airdrop(&who.pubkey(), 1_000_000_000).expect("airdrop");
         }
+        // The admin must be the program's upgrade authority to initialize the registry (F1).
+        set_program_upgrade_authority(&mut svm, &admin.pubkey());
 
         send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
             .expect("admin initializes the registry");
@@ -164,5 +173,83 @@ mod crud {
                 "expected UnauthorizedRegistryAdmin (InstructionError(0, Custom({UNAUTHORIZED_ADMIN_CODE}))), got {other:?}"
             ),
         }
+    }
+
+    #[test]
+    fn upgrade_authority_initializes_the_registry_as_admin() {
+        // F1 (ISSUE-0005), positive case: the program's upgrade authority (the deployer) CAN
+        // initialize the registry and is recorded as its admin — so the front-run guard does not
+        // lock out the legitimate operator.
+        let deployer = Keypair::new();
+        let mut svm = gate_loaded_svm();
+        svm.airdrop(&deployer.pubkey(), 1_000_000_000)
+            .expect("airdrop to deployer");
+        set_program_upgrade_authority(&mut svm, &deployer.pubkey());
+
+        send_signed(
+            &mut svm,
+            &[init_registry_ix(&deployer.pubkey())],
+            &[&deployer],
+        )
+        .expect("the upgrade authority initializes the registry");
+
+        let account = svm
+            .get_account(&registry_pda())
+            .expect("the registry exists after the upgrade authority initializes it");
+        assert_eq!(
+            account.owner,
+            gate_program_id(),
+            "registry is program-owned"
+        );
+        let registry = IssuerRegistry::try_deserialize(&mut account.data.as_slice())
+            .expect("registry account deserializes");
+        assert_eq!(
+            registry.admin.to_bytes(),
+            deployer.pubkey().to_bytes(),
+            "the upgrade authority is recorded as the registry admin"
+        );
+    }
+
+    #[test]
+    fn non_upgrade_authority_cannot_initialize_the_registry() {
+        // F1 (ISSUE-0005), the guard: init_issuer_registry binds the admin to the program's upgrade
+        // authority, so a fresh deploy's init cannot be front-run into seizing the permanent
+        // registry admin (the condition-7 trust anchor; there is no `set_admin`). The legit deployer
+        // is the upgrade authority; an attacker that is not it must be rejected with the SPECIFIC
+        // UnauthorizedRegistryAdmin (Custom 6009), never "any failure".
+        let deployer = Keypair::new();
+        let attacker = Keypair::new();
+        let mut svm = gate_loaded_svm();
+        // Fund BOTH: the attacker must be a valid rent-payer so the init reaches the
+        // upgrade-authority constraint, isolating the rejection to AUTHORITY (Anchor runs the
+        // registry `init` with the funded attacker as payer, then rolls it back when the constraint
+        // rejects).
+        for who in [&deployer, &attacker] {
+            svm.airdrop(&who.pubkey(), 1_000_000_000).expect("airdrop");
+        }
+        // The program's upgrade authority is the legit deployer, NOT the attacker.
+        set_program_upgrade_authority(&mut svm, &deployer.pubkey());
+
+        // The attacker funds + signs its own init, passing itself as `admin`; the constraint
+        // `program_data.upgrade_authority == Some(admin)` fails because it is not the deployer.
+        let err = send_signed(
+            &mut svm,
+            &[init_registry_ix(&attacker.pubkey())],
+            &[&attacker],
+        )
+        .expect_err("a non-upgrade-authority must not initialize the registry");
+        match err {
+            TransactionError::InstructionError(0, InstructionError::Custom(code))
+                if code == UNAUTHORIZED_ADMIN_CODE => {}
+            other => panic!(
+                "expected UnauthorizedRegistryAdmin (InstructionError(0, Custom({UNAUTHORIZED_ADMIN_CODE}))), got {other:?}"
+            ),
+        }
+        // The front-run failed: the singleton registry was not created, so the legit deployer can
+        // still claim it.
+        assert!(
+            svm.get_account(&registry_pda()).is_none(),
+            "the registry must not exist after a rejected non-authority init"
+        );
     }
 }

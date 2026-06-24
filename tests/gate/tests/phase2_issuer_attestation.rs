@@ -72,7 +72,7 @@ mod bpf {
     use crate::common::{
         add_issuer_ix, attest_holder_ix, gate_instructions, gate_loaded_svm,
         gate_loaded_svm_with_trusted_holder, gate_program_id, holder_binding_pda, init_registry_ix,
-        send_signed, test_holder_key_hash, TEST_ISSUER,
+        send_signed, set_program_upgrade_authority, test_holder_key_hash, TEST_ISSUER,
     };
     use anchor_lang::error::ErrorCode;
     use anchor_lang::AccountDeserialize as _;
@@ -91,6 +91,8 @@ mod bpf {
         let mut svm = gate_loaded_svm();
         svm.airdrop(&admin.pubkey(), 1_000_000_000)
             .expect("airdrop to admin");
+        // The admin must be the program's upgrade authority to initialize the registry (F1).
+        set_program_upgrade_authority(&mut svm, &admin.pubkey());
 
         send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
             .expect("init registry");
@@ -131,6 +133,8 @@ mod bpf {
         let mut svm = gate_loaded_svm();
         svm.airdrop(&admin.pubkey(), 1_000_000_000)
             .expect("airdrop to admin");
+        // The admin must be the program's upgrade authority to initialize the registry (F1).
+        set_program_upgrade_authority(&mut svm, &admin.pubkey());
 
         // Registry exists, but TEST_ISSUER is NOT added — its IssuerAttestation account is absent,
         // so AttestHolder cannot load it and reverts with Anchor's AccountNotInitialized at ix 0.
