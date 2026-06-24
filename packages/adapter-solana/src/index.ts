@@ -142,6 +142,66 @@ export function buildVerifyBoundPresentationData(args: BoundPresentationArgs): U
   return data;
 }
 
+/** The trusted-issuer registry instructions whose discriminators these encode (gate condition 7). */
+const INIT_ISSUER_REGISTRY = "init_issuer_registry";
+const ADD_TRUSTED_ISSUER = "add_trusted_issuer";
+const ATTEST_HOLDER = "attest_holder";
+
+/**
+ * Build the Anchor instruction data for `init_issuer_registry` — the bare 8-byte discriminator (the
+ * instruction takes no args; its accounts carry the registry PDA + the upgrade-authority proof). Pair
+ * it with the gate program id and the accounts
+ * `[admin (Signer, mut), registry (mut), program, program_data, system_program]`.
+ *
+ * @returns the 8-byte instruction data.
+ */
+export function buildInitIssuerRegistryData(): Uint8Array {
+  const data = new Uint8Array(DISCRIMINATOR_BYTES);
+  data.set(anchorDiscriminator(INIT_ISSUER_REGISTRY), 0);
+  return data;
+}
+
+/**
+ * Build the Anchor instruction data for `add_trusted_issuer`: the 8-byte discriminator followed by
+ * the 32-byte issuer id (Borsh `pubkey` — the off-chain issuer id from the trust bridge, e.g.
+ * `@eudi/agent`'s `credentialAttestationInputs().issuerId`). Pair it with the accounts
+ * `[admin (Signer, mut), registry, attestation (mut), system_program]`.
+ *
+ * @param issuer - the 32-byte trusted-issuer identifier.
+ * @returns the 40-byte instruction data (8 discriminator + 32 issuer).
+ */
+export function buildAddTrustedIssuerData(issuer: Uint8Array): Uint8Array {
+  requireFixed("issuer", issuer);
+  const data = new Uint8Array(DISCRIMINATOR_BYTES + FIELD_BYTES);
+  data.set(anchorDiscriminator(ADD_TRUSTED_ISSUER), 0);
+  data.set(issuer, DISCRIMINATOR_BYTES);
+  return data;
+}
+
+/**
+ * Build the Anchor instruction data for `attest_holder`: the 8-byte discriminator then the Borsh args
+ * `holder_key_hash` (`[u8; 32]`) and `issuer` (`pubkey`), each 32 raw bytes. The two ids come from the
+ * off-chain trust bridge ({@link holderKeyHash} over the credential's compressed `cnf` key, and the
+ * issuer id `add_trusted_issuer` registered). Pair it with the accounts
+ * `[admin (Signer, mut), registry, issuer_attestation, holder_binding (mut), system_program]`.
+ *
+ * @param holderKeyHash - SHA-256 of the holder's 33-byte SEC1-compressed P-256 key (the binding PDA seed).
+ * @param issuer - the 32-byte trusted-issuer identifier the holder is bridged to.
+ * @returns the 72-byte instruction data (8 discriminator + 32 holder_key_hash + 32 issuer).
+ */
+export function buildAttestHolderData(
+  holderKeyHashBytes: Uint8Array,
+  issuer: Uint8Array,
+): Uint8Array {
+  requireFixed("holderKeyHash", holderKeyHashBytes);
+  requireFixed("issuer", issuer);
+  const data = new Uint8Array(DISCRIMINATOR_BYTES + FIELD_BYTES * 2);
+  data.set(anchorDiscriminator(ATTEST_HOLDER), 0);
+  data.set(holderKeyHashBytes, DISCRIMINATOR_BYTES);
+  data.set(issuer, DISCRIMINATOR_BYTES + FIELD_BYTES);
+  return data;
+}
+
 /** SEC1-compressed P-256 public key length (the holder-binding PDA seed input). */
 const COMPRESSED_PUBKEY_BYTES = 33;
 

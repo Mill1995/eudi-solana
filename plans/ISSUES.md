@@ -126,6 +126,16 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 - **Recommendation:** (b) — avoids throwaway TS now and aligns the e2e work with P2-T19.
 - **Decision:** Deferred to P2-T19 (user, 2026-06-22). The litesvm bpf gate covers condition 7 in the
   interim.
+- **Progress (2026-06-24):** the condition-7 TS tx-builder layer this fix needs (option (a)/(b) both
+  said "the e2e has no init/add/attest builders") is now BUILT + unit-tested in-sandbox.
+  `@eudi/adapter-solana` gains `build{InitIssuerRegistry,AddTrustedIssuer,AttestHolder}Data` (Anchor
+  discriminators pinned independently, verified against the generated IDL); `e2e/src/gate-tx.ts`
+  assembles the **6-account** gate tx (`[signer, instructions, nonce, holder_binding,
+  issuer_attestation, system_program]` — the layout this issue is about) + the registry-bootstrap ixs,
+  with PDA known-answers + a 6-account-layout assertion (`e2e/test/gate-tx.spec.ts`). The remaining
+  WIRING is live (user-run): use these in `phase1.e2e.spec.ts` + the P2-T19 full flow, with admin = the
+  program **upgrade authority** (F1) and the issuer id / holder-key hash from `@eudi/agent`'s
+  `credentialAttestationInputs` over the trusted credential.
 
 ---
 

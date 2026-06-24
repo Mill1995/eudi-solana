@@ -6,7 +6,9 @@ import { defineConfig } from "vitest/config";
 // are generous because airdrop + confirmation round-trips to a real validator are slow.
 export default defineConfig({
   test: {
-    include: ["test/**/*.e2e.spec.ts"],
+    // `*.e2e.spec.ts` need the live validator/verifier; `*.spec.ts` are validator-free unit specs for
+    // the e2e's own builders (e.g. gate-tx.spec.ts) — both run under `pnpm --filter @eudi/e2e test`.
+    include: ["test/**/*.spec.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
   },
