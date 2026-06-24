@@ -15,6 +15,7 @@ use gate_tests::{sign_low_s, test_pubkey};
 use solana_account_info::AccountInfo;
 use solana_instruction::BorrowedInstruction;
 use solana_instructions_sysvar::{construct_instructions_data, id as instructions_sysvar_id};
+use solana_pubkey::Pubkey;
 use solana_secp256r1_program::new_secp256r1_instruction_with_signature;
 
 /// Build a real secp256r1 precompile instruction over `message`, returning its instruction data.
@@ -108,4 +109,52 @@ fn load_verified_message_reads_the_secp256r1_message() {
     );
     let verified = load_verified_message(&account, 0).expect("load_verified_message");
     assert_eq!(verified.as_slice(), message);
+}
+
+#[test]
+fn load_verified_rejects_a_non_secp256r1_program_at_index_0() {
+    // Root-of-trust guard (security audit F6, ISSUE-0005): the gate must NOT treat the appended bytes
+    // of a NON-secp256r1 instruction as "precompile-verified". An attacker could otherwise place any
+    // sibling instruction (carrying a well-formed offsets layout over forged bytes) at index 0 and
+    // have the gate parse a message it believes the precompile checked — a forgery oracle. The
+    // program_id guard lives in `load_verified`, NOT in the pure `parse_verified_message`, so this
+    // drives the full sysvar path with the SAME valid offsets layout but a different program id.
+    let ix_data = precompile_data(b"forged: never verified by the precompile");
+    let not_secp256r1 = Pubkey::new_from_array([0x11u8; 32]);
+    assert_ne!(
+        not_secp256r1.to_bytes(),
+        SECP256R1_PROGRAM_ID.to_bytes(),
+        "guard: the substituted program id must differ from the precompile id"
+    );
+    let borrowed = BorrowedInstruction {
+        program_id: &not_secp256r1,
+        accounts: vec![],
+        data: &ix_data,
+    };
+    let mut sysvar_data = construct_instructions_data(&[borrowed]);
+    let key = instructions_sysvar_id();
+    let owner = instructions_sysvar_id();
+    let mut lamports = 0u64;
+    let account = AccountInfo::new(
+        &key,
+        false,
+        false,
+        &mut lamports,
+        &mut sysvar_data,
+        &owner,
+        false,
+    );
+    // `load_verified` returns Anchor's `Error` (it uses `error!()`), which wraps GateError as a
+    // custom code: PrecompileIntrospectionFailed is the 8th `#[error_code]` variant (index 7) → 6007.
+    match load_verified_message(&account, 0)
+        .expect_err("must reject a non-secp256r1 program at index 0")
+    {
+        anchor_lang::error::Error::AnchorError(ae) => {
+            assert_eq!(
+                ae.error_code_number, 6007,
+                "PrecompileIntrospectionFailed custom code"
+            );
+        }
+        other => panic!("expected AnchorError(PrecompileIntrospectionFailed), got {other:?}"),
+    }
 }

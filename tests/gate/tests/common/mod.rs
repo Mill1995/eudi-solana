@@ -42,6 +42,8 @@ pub const NONCE_CONSUMED_CODE: u32 = 6003;
 pub const EXPIRED_CODE: u32 = 6004;
 pub const NOT_YET_VALID_CODE: u32 = 6005;
 pub const UNTRUSTED_ISSUER_CODE: u32 = 6006;
+pub const PRECOMPILE_INTROSPECTION_FAILED_CODE: u32 = 6007;
+pub const NONCE_PDA_MISMATCH_CODE: u32 = 6008;
 pub const GATE_IX_INDEX: u8 = 1;
 
 /// `anchor build` writes the BPF artifact to the workspace `target/deploy/`.
@@ -131,6 +133,12 @@ pub struct GateTxSpec {
     signed_aud: String,
     /// How the KB-JWT signing input is signed.
     signature: SignatureMode,
+    /// Override for the nonce account the gate ix carries (default: the canonical PDA for the ARG
+    /// commitment). A wrong PDA exercises the `NoncePdaMismatch` guard (account substitution).
+    nonce_account: Option<Pubkey>,
+    /// Override for the holder-binding account the gate ix carries (default: the shared test holder's
+    /// PDA). A wrong PDA exercises the `HolderBindingPdaMismatch` guard (account substitution).
+    holder_binding_account: Option<Pubkey>,
 }
 
 impl GateTxSpec {
@@ -141,6 +149,8 @@ impl GateTxSpec {
             arg_freshness: FRESHNESS,
             signed_aud: eudi_gate::binding::VERIFIER_CLIENT_ID.to_string(),
             signature: SignatureMode::LowS,
+            nonce_account: None,
+            holder_binding_account: None,
         }
     }
 
@@ -162,6 +172,20 @@ impl GateTxSpec {
     /// index 0 (P2-T18).
     pub fn with_signature(mut self, signature: SignatureMode) -> Self {
         self.signature = signature;
+        self
+    }
+
+    /// Carry a DIFFERENT nonce account than the canonical PDA for this commitment → the gate's
+    /// re-derivation does not match it → `NoncePdaMismatch` (account-substitution guard).
+    pub fn with_nonce_account(mut self, nonce_account: Pubkey) -> Self {
+        self.nonce_account = Some(nonce_account);
+        self
+    }
+
+    /// Carry a DIFFERENT holder-binding account than the PDA for the verified holder key → the gate's
+    /// re-derivation does not match it → `HolderBindingPdaMismatch` (account-substitution guard).
+    pub fn with_holder_binding_account(mut self, holder_binding_account: Pubkey) -> Self {
+        self.holder_binding_account = Some(holder_binding_account);
         self
     }
 }
@@ -212,14 +236,18 @@ pub fn build_gate_instructions(
         expiry: EXPIRY,
     }
     .data();
+    let nonce_account = spec.nonce_account.unwrap_or_else(|| nonce_pda(&arg_digest));
+    let holder_binding_account = spec
+        .holder_binding_account
+        .unwrap_or_else(|| holder_binding_pda(&test_holder_key_hash()));
     let gate_ix = Instruction::new_with_bytes(
         *program_id,
         &data,
         vec![
             AccountMeta::new(*signer, true),
             AccountMeta::new_readonly(instructions_sysvar(), false),
-            AccountMeta::new(nonce_pda(&arg_digest), false),
-            AccountMeta::new_readonly(holder_binding_pda(&test_holder_key_hash()), false),
+            AccountMeta::new(nonce_account, false),
+            AccountMeta::new_readonly(holder_binding_account, false),
             AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
         ],
     );
