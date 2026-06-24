@@ -54,18 +54,23 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module">
-      import { renderViz } from "./src/viz.ts";
-
-      const root = document.getElementById("root");
-      const response = await fetch("./run.json");
-      if (!response.ok) {
-        root.textContent =
-          "No run.json — run: pnpm --filter @eudi/agent exec tsx bin/eudi-agent-demo.ts --json > apps/web-viz/run.json";
-      } else {
-        const run = await response.json();
-        renderViz(run, root);
-      }
+    <script src="viz.js"></script>
+    <script>
+      (async () => {
+        const root = document.getElementById("root");
+        try {
+          const response = await fetch("./run.json");
+          if (!response.ok) {
+            root.textContent =
+              "No run.json — run: pnpm --filter @eudi/agent exec tsx bin/eudi-agent-demo.ts --json > apps/web-viz/run.json";
+            return;
+          }
+          const run = await response.json();
+          globalThis.renderViz(run, root);
+        } catch (error) {
+          root.textContent = `Failed to load demo: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      })();
     </script>
   </body>
 </html>

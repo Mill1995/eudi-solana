@@ -50,7 +50,8 @@ function renderStep(step: DemoStep): HTMLElement {
 
 /**
  * Render a policy-agent demo run into a container: one card per step with autonomous vs
- * human-authorized badges and accepted/rejected state.
+ * human-authorized badges and accepted/rejected state. The browser loads {@link ../viz.js}
+ * (classic script on `globalThis`); vitest uses this typed entrypoint.
  *
  * @param run - the demo run from {@link runDemo} or the CLI `--json` output.
  * @param container - the DOM element to populate.
