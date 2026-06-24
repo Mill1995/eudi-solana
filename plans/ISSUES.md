@@ -150,12 +150,13 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
   script recovers the issued, key-bound credential; trust is decided off-chain by `verifyIssuerTrusted`
   — Option-A) and a fresh real PID flows through the full holder→verifier→gate pipeline (P2-T09 /
   P2-T19, 17/17 e2e green). The mismatch is documented upstream (Option 4 —
-  `docs/upstream/eudi-issuer-san-iss-mismatch.md`) but the report is **NOT yet ready to file:** a
-  validation (2026-06-24) found the canonical metadata host `issuer-backend.eudiw.dev` (a different
-  backend, leaf `PID DS - 04`) is internally consistent, so the defect may be a stale/secondary
-  deployment behind the `issuer.eudiw.dev` front-end — reconcile which backend is canonical before
-  filing (see the report's Reconciliation section). Resolving the PoC's receive blocker (this issue) is
-  independent of that filing.
+  `docs/upstream/eudi-issuer-san-iss-mismatch.md`) and now **reconciled** (probe
+  `scripts/probe-eudi-issuer.ts`, 2026-06-24): the canonical SD-JWT VC issuer `issuer-backend.eudiw.dev`
+  (`PID DS - 04`) is internally consistent, while the documented `issuer.eudiw.dev` offer flow issues
+  credentials whose `iss` (`backend.issuer.eudiw.dev`) is in no SAN of its `PID DS - 01` leaf — a real
+  but **narrowly-scoped, low-urgency** defect (likely a stale signer). **Upstream filing is optional /
+  the user's call** (and must be scoped to that path); the PoC's receive blocker — this issue — is
+  resolved regardless, and `iss`-vs-SAN is never checked on-chain or off-chain in this design.
 - **Opened:** 2026-06-21
 - **Blocks:** P2-T09 (automated real `issuer.eudiw.dev` OpenID4VCI receive flow). Does **not** block
   P1-T03 — the offline fixture was captured via the workaround below.

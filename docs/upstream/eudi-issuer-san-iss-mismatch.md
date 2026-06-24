@@ -1,15 +1,18 @@
 # Upstream report (draft): EUDI PID issuer — DS cert SAN does not match the credential `iss`
 
-> **Status: DO NOT FILE YET — needs reconciliation (updated 2026-06-24).** A fresh credential from the
-> `issuer.eudiw.dev` credential-offer flow (2026-06-24) DOES reproduce the mismatch — `iss =
-> https://backend.issuer.eudiw.dev`, leaf SAN `DNS:issuer.eudiw.dev` only (`CN=PID DS - 01`), which
-> Credo 0.7 correctly rejects. BUT an independent check of the canonical metadata host
-> `issuer-backend.eudiw.dev` (a DIFFERENT backend, leaf `CN=PID DS - 04`) found `iss =
-> https://issuer-backend.eudiw.dev` matching its `DNS:issuer-backend.eudiw.dev` SAN — no mismatch there.
-> So the defect is real on the `issuer.eudiw.dev → backend.issuer.eudiw.dev` (PID DS-01) path the PoC
-> hits, but a parallel/newer deployment is consistent. **Reconcile which backend is canonical (and
-> whether `backend.issuer.eudiw.dev` is stale/deprecated) before filing** — a flat "iss≠SAN" report
-> would be closed as non-reproducible against `issuer-backend.eudiw.dev`. See "Reconciliation" below.
+> **Status: RECONCILED (probe 2026-06-24) — real but narrowly scoped; filing OPTIONAL.** A
+> `.well-known` probe (`packages/signer-credo/scripts/probe-eudi-issuer.ts`) settled it: the canonical
+> SD-JWT VC issuer **`issuer-backend.eudiw.dev`** (leaf `CN=PID DS - 04`) is fully consistent — `iss =
+> https://issuer-backend.eudiw.dev` matches its `DNS:issuer-backend.eudiw.dev` SAN. But the documented
+> user-facing **offer flow at `issuer.eudiw.dev`** issues credentials whose `iss =
+> https://backend.issuer.eudiw.dev` is absent from their DS cert's only SAN (`DNS:issuer.eudiw.dev`,
+> leaf `CN=PID DS - 01`) — a fresh-credential-reproducible mismatch a conformant wallet rejects.
+> Notably the leaf SAN matches the *front-end* host (`issuer.eudiw.dev`); it is the **`iss` claim**
+> (`backend.issuer.eudiw.dev`) that is the odd one out — likely a stale signer behind `issuer.eudiw.dev`.
+> So this is a real, narrowly-scoped, low-urgency defect on the `issuer.eudiw.dev` /
+> `backend.issuer.eudiw.dev` (PID DS-01) path; the canonical `issuer-backend.eudiw.dev` is fine.
+> **Filing is optional** — if filed, scope it precisely to that path (do NOT claim the whole issuer is
+> broken). The PoC is unaffected either way (off-chain trust never checks `iss`-vs-SAN). See below.
 > Tracked as [ISSUE-0003](../../plans/ISSUES.md) / P2-T09 (Option 4).
 
 ## Summary
@@ -39,25 +42,33 @@ The DS cert's ECDSA P-256 signature over the issuer JWT verifies correctly, and 
 the published "PID Issuer CA - UT 02" root — so the credential is internally consistent. The **only**
 defect is the SAN/`iss` host mismatch.
 
-## Reconciliation needed before filing (validation, 2026-06-24)
+## Reconciliation (probe, 2026-06-24)
 
-An independent check of the live deployment surfaced a discrepancy that must be resolved first:
+`packages/signer-credo/scripts/probe-eudi-issuer.ts` fetched `.well-known/jwt-vc-issuer` and
+`.well-known/openid-credential-issuer` from the three candidate hosts:
 
-- **The credential the PoC's offer flow receives** (offer built at `issuer.eudiw.dev/credential_offer`)
-  is signed by `CN=PID DS - 01` with `iss = https://backend.issuer.eudiw.dev` and a single leaf SAN
-  `DNS:issuer.eudiw.dev` — the host in `iss` is absent from the SAN, so x5c resolution fails. Confirmed
-  both by decoding a fresh 2026-06-24 credential and by Credo 0.7 rejecting it on receive.
-- **The canonical issuer-metadata host `issuer-backend.eudiw.dev`** (note: `issuer-backend`, *not*
-  `backend.issuer`) was found to publish `iss = https://issuer-backend.eudiw.dev` with a leaf
-  (`CN=PID DS - 04`) whose `DNS:issuer-backend.eudiw.dev` SAN matches — *no* mismatch.
+| host | `.well-known/jwt-vc-issuer` | `credential_issuer` | iss-vs-SAN |
+|------|----------------------------|---------------------|------------|
+| `issuer.eudiw.dev` (offer-flow front-end) | **HTTP 400** — no SD-JWT VC issuer-key metadata | `https://issuer.eudiw.dev` | n/a (see captured credential) |
+| `issuer-backend.eudiw.dev` (canonical) | `iss = https://issuer-backend.eudiw.dev`, leaf `CN=PID DS - 04`, SAN `DNS:issuer-backend.eudiw.dev` | `https://issuer-backend.eudiw.dev` | **MATCH** |
+| `backend.issuer.eudiw.dev` (the captured credential's `iss` host) | **HTTP 400** | `https://backend.issuer.eudiw.dev` | n/a |
 
-Different hosts, different DS certs — the likely explanation is that `backend.issuer.eudiw.dev` /
-`PID DS - 01` is a stale or secondary backend behind the `issuer.eudiw.dev` front-end, while
-`issuer-backend.eudiw.dev` / `PID DS - 04` is the corrected canonical one. **Before filing:** (1) fetch
-`https://issuer.eudiw.dev/.well-known/jwt-vc-issuer` (and `.../openid-credential-issuer`) to see which
-backend that front-end's offers route to and what `iss` it advertises; (2) confirm whether
-`backend.issuer.eudiw.dev` is deprecated. If the canonical issuer is consistent, this is a stale-deploy
-artifact, not a fileable issuer bug.
+Putting it together with the captured credential (signed by `PID DS - 01`, `iss =
+https://backend.issuer.eudiw.dev`, SAN `DNS:issuer.eudiw.dev`):
+
+- The **canonical** SD-JWT VC issuer `issuer-backend.eudiw.dev` (`PID DS - 04`) is internally
+  consistent — `iss` host == leaf dNSName SAN. **No bug there.**
+- The **documented user-facing offer flow at `issuer.eudiw.dev`** nevertheless issues credentials whose
+  `iss` (`backend.issuer.eudiw.dev`) is in **no** SAN of its `PID DS - 01` leaf (whose only SAN,
+  `issuer.eudiw.dev`, matches the *front-end* host, not the `iss`). So the `iss` **claim** is the odd
+  one out — most likely a stale signer behind `issuer.eudiw.dev`.
+
+**Conclusion:** the mismatch is real and fresh-reproducible, but **scoped to the `issuer.eudiw.dev` /
+`backend.issuer.eudiw.dev` (PID DS-01) path** — the canonical `issuer-backend.eudiw.dev` is fine.
+Filing is therefore **optional / low-urgency**; if filed, scope it to that path and recommend either
+setting the offer-flow `iss` to a host in its DS cert SAN (e.g. `issuer.eudiw.dev`) or
+migrating/redirecting it to the consistent `issuer-backend.eudiw.dev`. The PoC does not need it (trust
+is off-chain; `iss`-vs-SAN is never checked).
 
 Spec/profile nuance to state precisely in any filing:
 - The explicit SAN-match rule lives in `draft-ietf-oauth-sd-jwt-vc` **-04 … -09 §3.5** (an OR — a
