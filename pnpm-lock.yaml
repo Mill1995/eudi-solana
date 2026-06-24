@@ -31,6 +31,9 @@ importers:
       '@eudi/adapter-solana':
         specifier: workspace:*
         version: link:../packages/adapter-solana
+      '@eudi/agent':
+        specifier: workspace:*
+        version: link:../packages/agent
       '@eudi/proof-core':
         specifier: workspace:*
         version: link:../packages/proof-core

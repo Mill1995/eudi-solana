@@ -9,6 +9,9 @@ export default defineConfig({
     // `*.e2e.spec.ts` need the live validator/verifier; `*.spec.ts` are validator-free unit specs for
     // the e2e's own builders (e.g. gate-tx.spec.ts) — both run under `pnpm --filter @eudi/e2e test`.
     include: ["test/**/*.spec.ts"],
+    // The e2e files share one validator + the singleton trusted-issuer registry, so run them
+    // sequentially — parallel files would race on init_issuer_registry / airdrops.
+    fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 60_000,
   },

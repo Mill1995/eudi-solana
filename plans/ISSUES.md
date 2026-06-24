@@ -126,16 +126,16 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 - **Recommendation:** (b) — avoids throwaway TS now and aligns the e2e work with P2-T19.
 - **Decision:** Deferred to P2-T19 (user, 2026-06-22). The litesvm bpf gate covers condition 7 in the
   interim.
-- **Progress (2026-06-24):** the condition-7 TS tx-builder layer this fix needs (option (a)/(b) both
-  said "the e2e has no init/add/attest builders") is now BUILT + unit-tested in-sandbox.
+- **Progress (2026-06-24):** the condition-7 TS tx-builder layer + the e2e wiring this fix needs are
+  now BUILT + in-sandbox-verified (option (b), via reusable builders — not throwaway TS).
   `@eudi/adapter-solana` gains `build{InitIssuerRegistry,AddTrustedIssuer,AttestHolder}Data` (Anchor
-  discriminators pinned independently, verified against the generated IDL); `e2e/src/gate-tx.ts`
-  assembles the **6-account** gate tx (`[signer, instructions, nonce, holder_binding,
-  issuer_attestation, system_program]` — the layout this issue is about) + the registry-bootstrap ixs,
-  with PDA known-answers + a 6-account-layout assertion (`e2e/test/gate-tx.spec.ts`). The remaining
-  WIRING is live (user-run): use these in `phase1.e2e.spec.ts` + the P2-T19 full flow, with admin = the
-  program **upgrade authority** (F1) and the issuer id / holder-key hash from `@eudi/agent`'s
-  `credentialAttestationInputs` over the trusted credential.
+  discriminators pinned, verified against the generated IDL); `e2e/src/gate-tx.ts` assembles the
+  **6-account** gate tx + the registry-bootstrap ixs (PDA known-answers + a 6-account-layout assertion
+  in `e2e/test/gate-tx.spec.ts`); `e2e/src/registry-setup.ts` adds the admin keypair, the off-chain
+  bridge inputs, and an idempotent `bootstrapTrustedHolder`. **`phase1.e2e.spec.ts` is rebuilt onto the
+  6-account tx + bootstrap — this issue's fix is implemented in code.** In-sandbox GREEN: tsc + oxlint +
+  oxfmt + vitest. **Flip to RESOLVED** once the user runs `pnpm install` (new `@eudi/agent` dep) +
+  `pnpm --filter @eudi/e2e test` green on a real validator (admin = the program upgrade authority).
 
 ---
 

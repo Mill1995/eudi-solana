@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@eudi/adapter-solana": "workspace:*",
+    "@eudi/agent": "workspace:*",
     "@eudi/proof-core": "workspace:*",
     "@eudi/signer-credo": "workspace:*",
     "@eudi/signer-mock": "workspace:*",

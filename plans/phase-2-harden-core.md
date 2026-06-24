@@ -213,21 +213,22 @@ Hitting this de-risks ~80% of every idea in the design note.
 - [ ] **P2-T19** — Full real-flow e2e + negatives parity on the validator
   - **Verifying test:** `e2e/test/phase2.e2e.spec.ts` (**E**)
   - **Acceptance:** the real flow (Credo ↔ verifier ↔ issuer.eudiw.dev ↔ gate) passes on a real validator, and replay/expired negatives fail there too — matching litesvm.
-  - **Depends on:** P2-T09, P2-T11, P2-T14 · **Type:** must-fail/e2e · **Status:** _in progress (TS
-    tx-builder layer DONE in-sandbox; live wiring + run remain)._ The condition-7 TS tx builders are
-    built + unit-tested in-sandbox, closing the [ISSUE-0004] "the e2e has no init/add/attest builders"
-    gap: `@eudi/adapter-solana` `build{InitIssuerRegistry,AddTrustedIssuer,AttestHolder}Data`
-    (discriminators pinned to the anchor IDL) + `e2e/src/gate-tx.ts` — `buildGateInstructions` (the
-    **6-account** tx `[signer, instructions, nonce, holder_binding, issuer_attestation,
-    system_program]`), `derive{Nonce,HolderBinding,IssuerAttestation,IssuerRegistry,ProgramData}Pda`,
-    and the three bootstrap ixs — with PDA known-answers + a 6-account-layout assertion in
-    `e2e/test/gate-tx.spec.ts`. In-sandbox GREEN: tsc + oxlint + oxfmt + vitest (98 unit/contract + 8
-    e2e-builder). **Remaining (LIVE, user-run):** (1) wire the builders into `phase1.e2e.spec.ts` (the
-    ISSUE-0004 fix) and a new P2-T19 full-flow + replay/expired block, with admin = the program
-    **upgrade authority** (F1; default the deploy keypair, e.g. `EUDI_ADMIN_KEYPAIR`) and the issuer
-    id / holder-key hash from `@eudi/agent` `credentialAttestationInputs` over the trusted credential;
-    (2) fold in P2-T09's live remainder (re-probe `issuer.eudiw.dev`, ISSUE-0003); (3) run on a real
-    `solana-test-validator` + the docker verifier.
+  - **Depends on:** P2-T09, P2-T11, P2-T14 · **Type:** must-fail/e2e · **Status:** _e2e WIRED +
+    in-sandbox-verified; awaiting the user's live run._ Both the condition-7 tx-builder layer AND the
+    e2e specs that use it are written. Builders: `@eudi/adapter-solana`
+    `build{InitIssuerRegistry,AddTrustedIssuer,AttestHolder}Data` (discriminators pinned to the anchor
+    IDL) + `e2e/src/gate-tx.ts` (`buildGateInstructions` = the **6-account** tx; the five PDA
+    derivations; the three bootstrap ixs) + `e2e/src/registry-setup.ts` (admin keypair, off-chain
+    bridge inputs, idempotent `bootstrapTrustedHolder`), pinned by `e2e/test/gate-tx.spec.ts`. Specs:
+    `phase1.e2e.spec.ts` rebuilt onto the 6-account tx + bootstrap ([ISSUE-0004] fix); a new
+    `phase2-real-flow.e2e.spec.ts` does the **full flow** (verifier validates → gate accepts the same
+    commitment) + the **replay** (`NonceConsumed` 6003) and **expired** (`Expired` 6004) negatives on
+    the validator. In-sandbox GREEN: tsc + oxlint + oxfmt + vitest (98 unit/contract + 8 e2e-builder).
+    **Remaining (LIVE, user-run):** (1) `pnpm install` (the e2e gained an `@eudi/agent` dep → relink +
+    sync the lockfile); (2) run on a real `solana-test-validator` + `anchor deploy` + the docker
+    verifier — admin = the program **upgrade authority** (default the deploy keypair; override
+    `EUDI_ADMIN_KEYPAIR`); (3) fold in P2-T09's live remainder (re-probe `issuer.eudiw.dev`,
+    ISSUE-0003). Flip [ISSUE-0004] to RESOLVED once `pnpm --filter @eudi/e2e test` is green.
 
 - [ ] **P2-T20** — Phase-2 acceptance gate (= the success benchmark)
   - **Verifying test:** all `tests/gate/tests/phase2_*` + `phase0` negatives + `phase2.e2e` green
