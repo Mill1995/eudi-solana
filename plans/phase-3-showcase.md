@@ -5,7 +5,7 @@
 **Goal:** a scripted policy-agent that, before a high-value Solana action over its threshold, requires
 a "a verified accountable human sanctioned this" P-256 proof bound to that exact transaction — a clean
 on-chain human-authorized vs autonomous distinction. Demo = a CLI run showing the gated tx pass/fail +
-a minimal web viz. Claim scoped to *"a verified accountable human"* (uniqueness/nullifiers are V2).
+a minimal web viz. Claim scoped to _"a verified accountable human"_ (uniqueness/nullifiers are V2).
 
 **Acceptance gate (P3-T05):** the scripted demo runs accept + reject end-to-end.
 _Build-in-public line:_ "a government-grade human-in-the-loop primitive no other wallet stack offers."
