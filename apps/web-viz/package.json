@@ -6,5 +6,12 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@eudi/agent": "workspace:*"
+  },
+  "devDependencies": {
+    "@eudi/signer-mock": "workspace:*",
+    "jsdom": "26.1.0"
   }
 }

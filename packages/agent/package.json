@@ -4,11 +4,19 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
+  "bin": {
+    "eudi-agent-demo": "./bin/eudi-agent-demo.ts"
+  },
   "scripts": {
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@eudi/adapter-solana": "workspace:*",
-    "@eudi/signer-credo": "workspace:*"
+    "@eudi/proof-core": "workspace:*",
+    "@eudi/signer-credo": "workspace:*",
+    "@noble/curves": "2.2.0"
+  },
+  "devDependencies": {
+    "@eudi/signer-mock": "workspace:*"
   }
 }

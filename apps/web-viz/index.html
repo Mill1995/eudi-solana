@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>EUDI Agent Authorization Demo</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        background: #0f1419;
+        color: #e7ecf3;
+      }
+      .demo-viz h1 {
+        margin-bottom: 1.5rem;
+      }
+      .step-list {
+        display: grid;
+        gap: 1rem;
+      }
+      .step-card {
+        border: 1px solid #2a3441;
+        border-radius: 8px;
+        padding: 1rem;
+        background: #1a222d;
+      }
+      .badge {
+        display: inline-block;
+        margin-right: 0.5rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+      }
+      .badge.authorization {
+        background: #1e3a5f;
+      }
+      .step-card[data-authorization="human-authorized"] .badge.authorization {
+        background: #1f5c3a;
+      }
+      .step-card[data-authorization="rejected"] .badge.authorization {
+        background: #5c1f1f;
+      }
+      .badge.outcome {
+        background: #2a3441;
+      }
+      .step-card[data-outcome="accepted"] .badge.outcome {
+        background: #1f5c3a;
+      }
+      .reason {
+        color: #f0a0a0;
+        margin-top: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { renderViz } from "./src/viz.ts";
+
+      const root = document.getElementById("root");
+      const response = await fetch("./run.json");
+      if (!response.ok) {
+        root.textContent =
+          "No run.json — run: pnpm --filter @eudi/agent exec tsx bin/eudi-agent-demo.ts --json > apps/web-viz/run.json";
+      } else {
+        const run = await response.json();
+        renderViz(run, root);
+      }
+    </script>
+  </body>
+</html>

@@ -5,6 +5,7 @@
     "packages/*/test/**/*.ts",
     "packages/*/scripts/**/*.ts",
     "apps/*/src/**/*.ts",
+    "apps/*/test/**/*.ts",
     "e2e/src/**/*.ts",
     "e2e/test/**/*.ts"
   ],
