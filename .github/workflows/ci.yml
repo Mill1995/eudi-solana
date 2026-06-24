@@ -49,3 +49,38 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb137d7af7e4fb67e5f82a49c4fce4fad40782fe # v2
         with:
           command: check
+
+  # The PRIMARY acceptance gate: the litesvm tests that load the BPF-compiled eudi_gate.so and dispatch
+  # the real verify_bound_presentation (the 6 on-chain conditions + their must-fail twins). These sit
+  # behind the `bpf-program` feature and need `anchor build` (the Solana/Anchor toolchain), so the fast
+  # `rust` job above skips them — without this job they never run in CI (security audit F2, ISSUE-0005).
+  gate-bpf:
+    name: Rust gate (bpf-program litesvm — the primary acceptance gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master @ 2026-06-20
+        with:
+          toolchain: "1.95.0"
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - name: Install Solana CLI (Agave 4.0.3)
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.0.3/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install Anchor 1.0.2 (avm)
+        run: |
+          cargo install --git https://github.com/solana-foundation/anchor avm --locked --force
+          avm install 1.0.2
+          avm use 1.0.2
+      - name: Build the gate program (BPF)
+        # `anchor keys sync` before `anchor build`: Anchor 1.0 checks the keypair-vs-declare_id match
+        # during build. A fresh CI checkout has no keypair, so sync generates one and aligns
+        # declare_id/Anchor.toml to it; the litesvm tests load the .so at eudi_gate::ID, which stays
+        # internally consistent (they never hardcode the committed program id).
+        run: |
+          anchor keys sync
+          anchor build
+      - name: Run the litesvm bpf-program gate tests
+        run: cargo test -p gate-tests --features bpf-program
