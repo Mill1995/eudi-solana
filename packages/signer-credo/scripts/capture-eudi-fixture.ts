@@ -20,9 +20,13 @@ import { askar } from "@openwallet-foundation/askar-nodejs";
  *
  * Reproduction (run on a machine with network + a browser; NOT the CC sandbox):
  *   1. Build the offer at https://issuer.eudiw.dev/credential_offer → select "PID (SD-JWT VC)" →
- *      keep "Authorization Code Grant" → Submit → copy the offer URI. (Scheme `haip-vci://` and
- *      `openid-credential-offer://` both resolve; the QR page hides the URI — read it from the
- *      page DOM or the "Use Wallet Tester" link.)
+ *      keep "Authorization Code Grant" → Submit. The QR page (display_credential_offer_qr_code) shows
+ *      only a QR and hides the raw URI; grab it from the DevTools console with `copy()`, which writes
+ *      the FULL string to the clipboard (copying from the console's printed array truncates the long
+ *      value with an ellipsis, which then fails JSON parsing):
+ *        copy([...new Set(document.documentElement.outerHTML.match(/(?:openid-credential-offer|haip-vci):\/\/[^\s"'<>\\)]+/g))][0])
+ *      Use the URL-encoded form (it should end in %7D%7D%7D, not "…"); both `haip-vci://` and
+ *      `openid-credential-offer://` resolve. The offer is session-bound, so paste + run promptly.
  *   2. pnpm exec tsx packages/signer-credo/scripts/capture-eudi-fixture.ts '<offer URI>'
  *      It prints the issuer login URL and waits on http://localhost:8080/callback.
  *   3. Open that URL → Country Selection → FormEU (the no-real-eID test path) → fill any data

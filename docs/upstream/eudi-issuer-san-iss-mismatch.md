@@ -1,9 +1,16 @@
 # Upstream report (draft): EUDI PID issuer — DS cert SAN does not match the credential `iss`
 
-> **Status: DRAFT — confirm against the live issuer before filing.** The captured evidence below is
-> from a credential issued 2025-04-10 (DS cert valid to 2026-07-04). Re-fetch a fresh credential from
-> `issuer.eudiw.dev` and re-check the SAN vs `iss` before submitting upstream — the issuer may have
-> already fixed it. Tracked locally as [ISSUE-0003](../../plans/ISSUES.md) / P2-T09 (Option 4).
+> **Status: DO NOT FILE YET — needs reconciliation (updated 2026-06-24).** A fresh credential from the
+> `issuer.eudiw.dev` credential-offer flow (2026-06-24) DOES reproduce the mismatch — `iss =
+> https://backend.issuer.eudiw.dev`, leaf SAN `DNS:issuer.eudiw.dev` only (`CN=PID DS - 01`), which
+> Credo 0.7 correctly rejects. BUT an independent check of the canonical metadata host
+> `issuer-backend.eudiw.dev` (a DIFFERENT backend, leaf `CN=PID DS - 04`) found `iss =
+> https://issuer-backend.eudiw.dev` matching its `DNS:issuer-backend.eudiw.dev` SAN — no mismatch there.
+> So the defect is real on the `issuer.eudiw.dev → backend.issuer.eudiw.dev` (PID DS-01) path the PoC
+> hits, but a parallel/newer deployment is consistent. **Reconcile which backend is canonical (and
+> whether `backend.issuer.eudiw.dev` is stale/deprecated) before filing** — a flat "iss≠SAN" report
+> would be closed as non-reproducible against `issuer-backend.eudiw.dev`. See "Reconciliation" below.
+> Tracked as [ISSUE-0003](../../plans/ISSUES.md) / P2-T09 (Option 4).
 
 ## Summary
 
@@ -31,6 +38,35 @@ otherwise-valid credential**.
 The DS cert's ECDSA P-256 signature over the issuer JWT verifies correctly, and the DS cert chains to
 the published "PID Issuer CA - UT 02" root — so the credential is internally consistent. The **only**
 defect is the SAN/`iss` host mismatch.
+
+## Reconciliation needed before filing (validation, 2026-06-24)
+
+An independent check of the live deployment surfaced a discrepancy that must be resolved first:
+
+- **The credential the PoC's offer flow receives** (offer built at `issuer.eudiw.dev/credential_offer`)
+  is signed by `CN=PID DS - 01` with `iss = https://backend.issuer.eudiw.dev` and a single leaf SAN
+  `DNS:issuer.eudiw.dev` — the host in `iss` is absent from the SAN, so x5c resolution fails. Confirmed
+  both by decoding a fresh 2026-06-24 credential and by Credo 0.7 rejecting it on receive.
+- **The canonical issuer-metadata host `issuer-backend.eudiw.dev`** (note: `issuer-backend`, *not*
+  `backend.issuer`) was found to publish `iss = https://issuer-backend.eudiw.dev` with a leaf
+  (`CN=PID DS - 04`) whose `DNS:issuer-backend.eudiw.dev` SAN matches — *no* mismatch.
+
+Different hosts, different DS certs — the likely explanation is that `backend.issuer.eudiw.dev` /
+`PID DS - 01` is a stale or secondary backend behind the `issuer.eudiw.dev` front-end, while
+`issuer-backend.eudiw.dev` / `PID DS - 04` is the corrected canonical one. **Before filing:** (1) fetch
+`https://issuer.eudiw.dev/.well-known/jwt-vc-issuer` (and `.../openid-credential-issuer`) to see which
+backend that front-end's offers route to and what `iss` it advertises; (2) confirm whether
+`backend.issuer.eudiw.dev` is deprecated. If the canonical issuer is consistent, this is a stale-deploy
+artifact, not a fileable issuer bug.
+
+Spec/profile nuance to state precisely in any filing:
+- The explicit SAN-match rule lives in `draft-ietf-oauth-sd-jwt-vc` **-04 … -09 §3.5** (an OR — a
+  `uniformResourceIdentifier` SAN equal to `iss`, **or** a `dNSName` SAN equal to the `iss` host) and is
+  **mandated by OpenID4VC HAIP 1.0** (the binding EUDI profile) in the **dNSName** form. The current
+  **draft-16 dropped** the explicit SAN-match text (keeping only the generic "reject if the key cannot
+  be validated against `iss`"). Cite the draft/profile the rejecting verifier targets.
+- Either way, the PoC-flow credential (`iss` host `backend.issuer.eudiw.dev` ∉ any leaf SAN) fails — so
+  Credo's rejection is spec-correct; if there is a bug, it is in that issuer deployment, not the wallet.
 
 ## Impact
 

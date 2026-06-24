@@ -143,7 +143,19 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 ---
 
 ## ISSUE-0003 · P2-T09 · Credo holder rejects the EUDI test issuer (cert SAN ≠ iss)
-- **Status:** DEFERRED → P2-T09 (user decision 2026-06-21)
+- **Status:** RESOLVED · 2026-06-24 — the re-probe of the live issuer (the P2-T09-start mandate)
+  confirms the SAN ≠ `iss` bug PERSISTS (a fresh PID re-fetched 2026-06-24 still has
+  `iss = https://backend.issuer.eudiw.dev` and a DS cert whose only SAN is `DNS:issuer.eudiw.dev`).
+  Resolved per the decided plan: the credential is received via the off-chain-verify path (the capture
+  script recovers the issued, key-bound credential; trust is decided off-chain by `verifyIssuerTrusted`
+  — Option-A) and a fresh real PID flows through the full holder→verifier→gate pipeline (P2-T09 /
+  P2-T19, 17/17 e2e green). The mismatch is documented upstream (Option 4 —
+  `docs/upstream/eudi-issuer-san-iss-mismatch.md`) but the report is **NOT yet ready to file:** a
+  validation (2026-06-24) found the canonical metadata host `issuer-backend.eudiw.dev` (a different
+  backend, leaf `PID DS - 04`) is internally consistent, so the defect may be a stale/secondary
+  deployment behind the `issuer.eudiw.dev` front-end — reconcile which backend is canonical before
+  filing (see the report's Reconciliation section). Resolving the PoC's receive blocker (this issue) is
+  independent of that filing.
 - **Opened:** 2026-06-21
 - **Blocks:** P2-T09 (automated real `issuer.eudiw.dev` OpenID4VCI receive flow). Does **not** block
   P1-T03 — the offline fixture was captured via the workaround below.

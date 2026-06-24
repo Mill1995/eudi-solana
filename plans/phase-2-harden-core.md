@@ -141,8 +141,8 @@ Hitting this de-risks ~80% of every idea in the design note.
     the adversarial review). **E GREEN (user-run 2026-06-22):** `docker compose up -d verifier` +
     `pnpm --filter @eudi/e2e test` → the full e2e suite (5 tests) passes on a real validator + verifier.
 
-- [ ] **P2-T09** — Real credential from issuer.eudiw.dev flows through the full pipeline
-  - **Verifying test:** `e2e/test/phase2-real-credential.e2e.spec.ts` (**E**)
+- [x] **P2-T09** — Real credential from issuer.eudiw.dev flows through the full pipeline
+  - **Verifying test:** realized as `e2e/test/phase2-real-flow.e2e.spec.ts` (**E**, shared with P2-T19 — a real PID through holder→verifier→gate; no separate `phase2-real-credential` spec, which would duplicate it)
   - **Acceptance:** a real PID/EHIC `dc+sd-jwt` credential passes the full holder→verifier→gate pipeline.
   - **⚠ Blocked by [ISSUE-0003](ISSUES.md):** Credo 0.7 rejects the EUDI test issuer (cert SAN ≠ `iss`). Before coding, **re-test the live issuer** (may be fixed); if not, receive without in-wallet verify + verify the issuer off-chain (Option-A), and report the SAN/`iss` mismatch upstream. Deferred here from Phase 1 by user decision (2026-06-21).
   - **Re-scoped to "lean T09" (user decision 2026-06-24):** off-chain issuer verification + the
@@ -164,8 +164,18 @@ Hitting this de-risks ~80% of every idea in the design note.
     credential. **Only open sub-goal:** a FRESH live receive from `issuer.eudiw.dev` (re-probe +
     Option-2 receive), still blocked by the issuer's cert SAN ≠ `iss` ([ISSUE-0003], reported upstream
     in the Option-4 draft) — a user call whether to chase it or accept the captured-PID demonstration.
-  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:** _real-credential pipeline demonstrated
-    via P2-T19 (captured PID); the fresh live-receive is the only open bit — see [ISSUE-0003]._
+  - **Depends on:** P2-T08 · **Type:** happy-path · **Status:** ✅ 2026-06-24 · _live-received PID +
+    e2e green (user-run)_ — a FRESH real PID was received live from `issuer.eudiw.dev` on 2026-06-24.
+    The re-probe (ISSUE-0003 mandate) confirmed the cert SAN ≠ `iss` bug PERSISTS, so it was received
+    via the decided Option-A off-chain-verify path: the capture script recovers the issued, key-bound
+    credential and trust is decided off-chain by `verifyIssuerTrusted`. The fresh credential flows
+    through the full holder→verifier→gate pipeline — `pnpm --filter @eudi/e2e test` 17/17 (the
+    P2-T19 real flow) + the off-chain bridge KATs (issuerId/holderKeyHash) unchanged (same CA root +
+    device key), in-sandbox vitest 98/98. The SAN/`iss` mismatch reproduces on this offer flow and is
+    documented upstream (`docs/upstream/eudi-issuer-san-iss-mismatch.md`) — but a validation found a
+    parallel backend (`issuer-backend.eudiw.dev`, leaf `PID DS - 04`) that is consistent, so that report
+    needs reconciliation before filing; [ISSUE-0003] RESOLVED (the PoC's receive blocker is — via
+    off-chain verify — independent of the upstream filing).
 
 - [x] **P2-T10** — Full happy-path: all 6 on-chain conditions true ⇒ tx accepted (the IFF-positive)
   - **Verifying test:** `tests/gate/tests/phase2_happy_full.rs` (**L**)
