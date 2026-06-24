@@ -9,6 +9,7 @@ import {
   Keypair,
   PublicKey,
   sendAndConfirmTransaction,
+  SYSVAR_CLOCK_PUBKEY,
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
@@ -55,6 +56,32 @@ export function fixtureAttestationInputs(compactSdJwtVc: string): AttestationInp
     trustAnchorsPem: [trustedCaPem()],
     now: WITHIN_VALIDITY,
   });
+}
+
+/** Byte offset of `Clock.unix_timestamp` (i64 LE) in the Clock sysvar: after slot + epoch_start +
+ * epoch + leader_schedule_epoch (4 × 8 bytes). */
+const CLOCK_UNIX_TIMESTAMP_OFFSET = 32;
+/** Safety margin (seconds) subtracted from the on-chain clock so a proof's `iat` is safely in the
+ * past relative to `now` at execution (the clock only advances between read and execution). */
+const ISSUED_AT_SKEW_SECONDS = 60;
+
+/** The validator's on-chain `Clock.unix_timestamp` (unix seconds). */
+async function validatorUnixTimestamp(connection: Connection): Promise<number> {
+  const info = await connection.getAccountInfo(SYSVAR_CLOCK_PUBKEY);
+  if (info === null) {
+    throw new Error("Clock sysvar account not found — is the validator reachable?");
+  }
+  return Number(info.data.readBigInt64LE(CLOCK_UNIX_TIMESTAMP_OFFSET));
+}
+
+/**
+ * The KB-JWT `iat` a gate proof should carry: the validator's on-chain `Clock.unix_timestamp` minus a
+ * small margin. The gate enforces `iat ≤ now` against the on-chain clock, which on
+ * `solana-test-validator` can lag wall-time — so deriving `iat` from `Date.now()` reverts
+ * `NotYetValid`. Pass the result as `CredoSigner`'s `issuedAt`.
+ */
+export async function gateIssuedAt(connection: Connection): Promise<number> {
+  return (await validatorUnixTimestamp(connection)) - ISSUED_AT_SKEW_SECONDS;
 }
 
 /** The deployed gate program id: env override, else the Anchor-generated IDL `address` (post keys-sync). */

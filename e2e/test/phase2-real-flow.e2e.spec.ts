@@ -28,19 +28,16 @@ import { buildGateInstructions } from "../src/gate-tx";
 import {
   bootstrapTrustedHolder,
   fixtureAttestationInputs,
+  gateIssuedAt,
   loadAdminKeypair,
   resolveGateProgramId,
 } from "../src/registry-setup";
 
 // Phase-2 e2e (P2-T19): the full real flow on a real validator + the on-chain replay/expired
-// negatives — validator parity for the litesvm gate. The verifier validates the presentation
-// off-chain (P2-T08/T05) and the SAME commitment gates the KB-JWT proof on-chain via the 6-account
-// condition-7 tx; the trust anchor is bootstrapped through the @eudi/agent bridge, admin = the program
-// upgrade authority (F1). The negatives describe needs only the validator. Run, with both up:
-//   anchor build && anchor keys sync && solana-test-validator && anchor deploy
-//   docker compose up -d verifier && pnpm --filter @eudi/e2e test
-// SPECIFIC GateError variants are pinned in litesvm (phase2_*.rs); here we assert validator parity.
-// Closes the on-chain half of P2-T19 (+ the [ISSUE-0004] drift); the claim-swap is phase2.e2e.spec.ts.
+// negatives (validator parity for the litesvm gate). The verifier validates off-chain (P2-T08/T05);
+// the SAME commitment gates the KB-JWT on-chain via the 6-account condition-7 tx (trust anchor
+// bootstrapped through the @eudi/agent bridge, admin = the upgrade authority, F1). Run a validator +
+// `anchor deploy` + `docker compose up -d verifier`; the negatives need only the validator. ISSUE-0004.
 
 const RPC_URL = process.env["SOLANA_RPC_URL"] ?? "http://127.0.0.1:8899";
 const VERIFIER_BASE_URL = process.env["VERIFIER_BASE_URL"] ?? "http://localhost:8081";
@@ -52,7 +49,7 @@ const QUERY_ID = "pid";
 /** GateError custom codes (offset 6000): NonceConsumed = variant 3, Expired = variant 4. */
 const NONCE_CONSUMED_CODE = 6003;
 const EXPIRED_CODE = 6004;
-/** Far-future / already-elapsed validity bounds for the happy path and the expired negative. */
+/** Far-future (happy path) / already-elapsed (expired negative) validity bounds. */
 const FAR_EXPIRY = 1_900_000_000;
 const PAST_EXPIRY = 1_600_000_000;
 
@@ -70,13 +67,9 @@ const fixture = JSON.parse(readFileSync(FIXTURE_URL, "utf8")) as EudiFixture;
 /** Read the credential's `vct` from the issuer-signed JWT so the DCQL query matches the fixture. */
 function fixtureVct(compact: string): string {
   const payload = compact.split("~")[0]?.split(".")[1];
-  if (payload === undefined) {
-    throw new Error("fixture compact SD-JWT VC has no issuer JWT payload");
-  }
+  if (payload === undefined) throw new Error("fixture SD-JWT VC has no issuer JWT payload");
   const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { vct?: string };
-  if (claims.vct === undefined) {
-    throw new Error("fixture issuer JWT has no `vct` claim");
-  }
+  if (claims.vct === undefined) throw new Error("fixture issuer JWT has no `vct` claim");
   return claims.vct;
 }
 
@@ -99,38 +92,40 @@ async function airdrop(connection: Connection, pubkey: PublicKey): Promise<void>
   await connection.confirmTransaction({ signature, ...blockhash }, "confirmed");
 }
 
-/** The on-chain environment a gate flow needs: a Credo holder, the program id, and the issuer id. */
 interface GateEnv {
   readonly holder: CredoHolder;
   readonly programId: PublicKey;
   readonly issuerId: Uint8Array;
 }
 
-/**
- * Bring up the validator-side environment: a Credo holder, the deployed program id, the off-chain-
- * derived issuer id, funded accounts, and the bootstrapped trust anchor (idempotent). Asserts the
- * holder's device key hashes to what we attest, so the gate's condition 7 can pass.
- */
+/** Bring up the validator-side env (holder, program id, off-chain issuer id, funded accounts) and the
+ * bootstrapped trust anchor (idempotent); asserts the holder hashes to what we attest (condition 7). */
 async function prepareGateEnv(connection: Connection, fundees: PublicKey[]): Promise<GateEnv> {
   const holder = await createCredoHolder({
     deviceKeySeed: new TextEncoder().encode(fixture.holderSeed),
   });
-  const programId = resolveGateProgramId();
-  const inputs = fixtureAttestationInputs(fixture.compact);
-  const gateHolderHash = holderKeyHash(holder.publicKeyCompressed);
-  if (Buffer.compare(Buffer.from(gateHolderHash), Buffer.from(inputs.holderKeyHash)) !== 0) {
-    throw new Error("holder device key ≠ credential cnf key — attest_holder and the gate disagree");
+  try {
+    const programId = resolveGateProgramId();
+    const inputs = fixtureAttestationInputs(fixture.compact);
+    const gateHolderHash = holderKeyHash(holder.publicKeyCompressed);
+    if (Buffer.compare(Buffer.from(gateHolderHash), Buffer.from(inputs.holderKeyHash)) !== 0) {
+      throw new Error("holder device key ≠ attested cnf key (gate condition 7 would disagree)");
+    }
+    const admin = loadAdminKeypair();
+    await Promise.all([...fundees, admin.publicKey].map((pubkey) => airdrop(connection, pubkey)));
+    await bootstrapTrustedHolder({
+      connection,
+      programId,
+      admin,
+      issuerId: inputs.issuerId,
+      holderKeyHash: inputs.holderKeyHash,
+    });
+    return { holder, programId, issuerId: inputs.issuerId };
+  } catch (cause) {
+    // Setup failed (e.g. a stale on-chain program) — don't leak the Credo holder before rethrowing.
+    await holder.shutdown();
+    throw cause;
   }
-  const admin = loadAdminKeypair();
-  await Promise.all([...fundees, admin.publicKey].map((pubkey) => airdrop(connection, pubkey)));
-  await bootstrapTrustedHolder({
-    connection,
-    programId,
-    admin,
-    issuerId: inputs.issuerId,
-    holderKeyHash: inputs.holderKeyHash,
-  });
-  return { holder, programId, issuerId: inputs.issuerId };
 }
 
 describe("Phase 2 e2e: the full real flow passes the verifier AND the gate (P2-T19)", () => {
@@ -139,7 +134,7 @@ describe("Phase 2 e2e: the full real flow passes the verifier AND the gate (P2-T
   const agent = Keypair.generate();
   const actionTag = new Uint8Array(32).fill(0xb1);
   const freshnessRandom = new Uint8Array(32).fill(0xb0);
-  let env: GateEnv;
+  let env: GateEnv | undefined;
 
   beforeAll(async () => {
     if (!(await client.isReachable())) {
@@ -156,10 +151,11 @@ describe("Phase 2 e2e: the full real flow passes the verifier AND the gate (P2-T
   });
 
   afterAll(async () => {
-    await env.holder.shutdown();
+    await env?.holder.shutdown();
   });
 
   it("the verifier validates the presentation and the gate accepts the bound KB-JWT", async () => {
+    if (env === undefined) throw new Error("gate env not initialized");
     const solanaPubkey = agent.publicKey.toBytes();
     const commitment = deriveCommitment({
       solanaPubkey,
@@ -192,6 +188,7 @@ describe("Phase 2 e2e: the full real flow passes the verifier AND the gate (P2-T
       holder: env.holder,
       compactSdJwtVc: fixture.compact,
       audience: tx.clientId,
+      issuedAt: await gateIssuedAt(connection),
     }).produceProof(commitment);
     const [precompileIx, gateIx] = buildGateInstructions({
       programId: env.programId,
@@ -215,7 +212,7 @@ describe("Phase 2 e2e: the full real flow passes the verifier AND the gate (P2-T
 describe("Phase 2 e2e: gate negatives on the validator — replay, expired (P2-T19)", () => {
   const connection = new Connection(RPC_URL, "confirmed");
   const agent = Keypair.generate();
-  let env: GateEnv;
+  let env: GateEnv | undefined;
 
   beforeAll(async () => {
     try {
@@ -227,7 +224,7 @@ describe("Phase 2 e2e: gate negatives on the validator — replay, expired (P2-T
   });
 
   afterAll(async () => {
-    await env.holder.shutdown();
+    await env?.holder.shutdown();
   });
 
   /** A real KB-JWT bound to `agent` over the given freshness + expiry, as the 6-account gate tx. */
@@ -236,12 +233,14 @@ describe("Phase 2 e2e: gate negatives on the validator — replay, expired (P2-T
     freshnessRandom: Uint8Array,
     expiry: number,
   ): Promise<ReturnType<typeof buildGateInstructions>> {
+    if (env === undefined) throw new Error("gate env not initialized");
     const solanaPubkey = agent.publicKey.toBytes();
     const commitment = deriveCommitment({ solanaPubkey, actionTag, freshnessRandom, expiry });
     const envelope = await new CredoSigner({
       holder: env.holder,
       compactSdJwtVc: fixture.compact,
       audience: GATE_VERIFIER_CLIENT_ID,
+      issuedAt: await gateIssuedAt(connection),
     }).produceProof(commitment);
     return buildGateInstructions({
       programId: env.programId,

@@ -18,6 +18,7 @@ import { buildGateInstructions } from "../src/gate-tx";
 import {
   bootstrapTrustedHolder,
   fixtureAttestationInputs,
+  gateIssuedAt,
   loadAdminKeypair,
   resolveGateProgramId,
 } from "../src/registry-setup";
@@ -125,6 +126,7 @@ describe("Phase 1 e2e: a genuine KB-JWT gates a Solana action on a real validato
       holder,
       compactSdJwtVc: fixture.compact,
       audience: AUDIENCE,
+      issuedAt: await gateIssuedAt(connection),
     }).produceProof(commitment);
     return buildGateInstructions({
       programId,

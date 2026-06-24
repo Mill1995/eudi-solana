@@ -20,6 +20,12 @@ export interface CredoSignerOptions {
   readonly audience: string;
   /** How far ahead the reported `expiry` sits; defaults to {@link DEFAULT_VALIDITY_SECONDS}. */
   readonly validitySeconds?: number;
+  /**
+   * KB-JWT `iat` (unix seconds); defaults to the current wall-clock time. Override to bind the proof
+   * to a different clock — e.g. a real-validator e2e derives it from the on-chain `Clock` sysvar,
+   * which can lag wall-time, so the gate's `iat ≤ now` check (condition 6) holds.
+   */
+  readonly issuedAt?: number;
 }
 
 /**
@@ -38,16 +44,18 @@ export class CredoSigner implements ProofSigner {
   readonly #compactSdJwtVc: string;
   readonly #audience: string;
   readonly #validitySeconds: number;
+  readonly #issuedAt: number | undefined;
 
   constructor(options: CredoSignerOptions) {
     this.#holder = options.holder;
     this.#compactSdJwtVc = options.compactSdJwtVc;
     this.#audience = options.audience;
     this.#validitySeconds = options.validitySeconds ?? DEFAULT_VALIDITY_SECONDS;
+    this.#issuedAt = options.issuedAt;
   }
 
   async produceProof(challenge: string): Promise<ProofEnvelope> {
-    const issuedAt = Math.floor(Date.now() / 1000);
+    const issuedAt = this.#issuedAt ?? Math.floor(Date.now() / 1000);
     const presentation = await presentOverChallenge({
       holder: this.#holder,
       compactSdJwtVc: this.#compactSdJwtVc,
