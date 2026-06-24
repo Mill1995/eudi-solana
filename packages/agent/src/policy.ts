@@ -55,9 +55,27 @@ function requireFixed(name: string, bytes: Uint8Array): void {
   }
 }
 
-function messageContainsNonce(rawMessage: Uint8Array, commitment: string): boolean {
+function extractSignedNonce(rawMessage: Uint8Array): string | null {
   const text = new TextDecoder().decode(rawMessage);
-  return text === commitment || text.includes(`"nonce":"${commitment}"`);
+  if (!text.includes(".")) {
+    return text;
+  }
+  const payloadB64 = text.split(".")[1];
+  if (payloadB64 === undefined) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
+      nonce?: string;
+    };
+    return payload.nonce ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function messageNonceMatches(rawMessage: Uint8Array, commitment: string): boolean {
+  return extractSignedNonce(rawMessage) === commitment;
 }
 
 function verifySanctionBinding(
@@ -90,7 +108,7 @@ function verifySanctionBinding(
     return "signature-invalid";
   }
 
-  if (!messageContainsNonce(envelope.rawMessage, commitment)) {
+  if (!messageNonceMatches(envelope.rawMessage, commitment)) {
     return "commitment-mismatch";
   }
 
