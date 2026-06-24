@@ -8,6 +8,72 @@ required format. Resolved issues are kept (status flipped to `RESOLVED`) for an 
 
 ---
 
+## ISSUE-0005 · Phase-2 · Adversarial security audit — 11 confirmed findings (1 high, 8 medium, 2 low)
+- **Status:** AWAITING USER REVIEW (opened 2026-06-23)
+- **Blocks:** nothing today — the deployed gate has **0 critical** findings and no forgery/replay/
+  signer/expiry/audience bypass against a correctly-operated live system (the litesvm must-fail suite
+  holds). The findings are fail-open-**under-conditions**, defense-in-depth, a DoS, and test/CI gaps.
+- **What happened:** a 9-surface adversarial audit (53 agents; each finding independently verified
+  against source, 32 false positives refuted) of the on-chain gate + off-chain stack + tests. Run
+  against the working tree incl. the uncommitted off-chain issuer verification. Confirmed findings,
+  de-duplicated, with suggested disposition:
+
+  - **F1 [HIGH] Registry admin = first caller (init_issuer_registry front-run).** `init_issuer_registry`
+    sets `registry.admin = signer` with no authority guard (`lib.rs:91-96,206-223`); the singleton PDA
+    is seeded only by `[b"issuer_registry"]`. On a fresh deploy an attacker can front-run the operator's
+    init, become the **permanent** registry admin (no `set_admin`), then `add_trusted_issuer` +
+    `attest_holder` arbitrary keys → condition 7 (the Option-A trust anchor) is attacker-controlled and
+    forged-trust presentations pass. Bounded by the deploy→init race (detectable; re-deploy recovers).
+    **Fix:** bind `admin` to the program's upgrade authority (constrain `ProgramData.upgrade_authority`)
+    or a hardcoded pubkey, + a must-fail test that a non-authority cannot init. _Interface change → user
+    sign-off._
+  - **F2 [HIGH/process] CI never runs the bpf-program primary gate.** `.github/workflows/ci.yml` runs
+    only `cargo test --workspace` (no `bpf-program` feature, no `anchor build`); the e2e workflow defers
+    deploy. So the litesvm dispatched-handler tests — *the* primary acceptance gate — are unverified in
+    automation (only manual/local). This is why the missing negatives below went unnoticed. **Fix:** a
+    CI job that runs `anchor build` then `cargo test -p gate-tests --features bpf-program`.
+  - **F3 [MEDIUM] Issuer revocation does not cascade.** `remove_trusted_issuer` closes the
+    `IssuerAttestation`, but `assert_holder_trusted` (`issuer.rs:116-125`) only checks the `HolderBinding`
+    exists — it never re-reads the attestation, so already-bridged holders keep passing condition 7
+    after their issuer is revoked. **Fix:** add the `issuer_attestation` account to
+    `VerifyBoundPresentation` and require it exist (re-derived from `binding.issuer`) at gate time.
+    _Account-layout/design change → user sign-off._
+  - **F4 [MEDIUM] On-chain KB-JWT claim-matching is a substring scan → parser differential.**
+    `contains_string_claim` (`binding.rs:147-157`) and `parse_iat_claim`'s first-match accept duplicate
+    / extra `nonce`/`aud`/`iat` claims and match position-independently; a crafted payload could be
+    read differently on-chain (substring) vs off-chain (JSON). Not a confirmed direct fail-open, but a
+    non-canonical-input defect. **Fix:** a no-std compact-JSON scanner that matches a key only at a
+    member boundary, takes its single value, and rejects a duplicate key.
+  - **F5 [MEDIUM] Nonce-PDA prefunding griefing (DoS).** `nonce::consume_nonce` uses
+    `system_program::create_account`, which fails if the PDA already holds lamports; a flow observer can
+    prefund the (deterministic) nonce PDA 1 lamport to permanently block that exact presentation.
+    **Fix:** prefund-resilient creation (transfer top-up → `allocate` → `assign`), as Anchor `init` does.
+  - **F6 [MEDIUM] Root-of-trust + PDA-substitution guards have no negative tests.** The `program_id`
+    introspection guard (`introspection.rs:121-123`, code 6007), `NoncePdaMismatch` (6008), and
+    `HolderBindingPdaMismatch` (6010) have **no** must-fail test — a refactor weakening them merges
+    green. (The shipped guards are correct; this is regression risk on the most security-critical lines.)
+    **Fix:** add litesvm negatives for each.
+  - **F7 [LOW] `holder_key_hash` has a Rust KAT but no TS parity test;** `issuer.rs` docstring overclaims
+    an off-chain parity that isn't written. **Fix:** add the TS known-answer test + correct the docstring.
+  - **F8 [LOW/known] Phase-1 e2e builds a stale 4-account gate tx** (missing `holder_binding`) — this is
+    [ISSUE-0004], already deferred to P2-T19.
+
+- **Suggested disposition:** F2 (CI) + F6/F7 (test/coverage) are clear-cut, no design change — fix now,
+  test-first. F1 (admin authority), F3 (revocation cascade), F4 (JSON scanner), F5 (DoS) touch the
+  security-critical program's interface/behavior — recommend fixing test-first **after** a user decision
+  on approach. F8 is already tracked.
+- **Recommendation:** fix F2 + F6 + F7 immediately (they also harden every later change); take F1 and F3
+  next as the two genuinely security-relevant gate changes; then F4, F5. Each as its own red→green task.
+- **Progress (2026-06-24):** **F2/F6/F7 remediated** (user-chosen first batch; adversarially re-verified
+  non-vacuous). F2 — a `gate-bpf` CI job builds the `.so` and runs `cargo test -p gate-tests --features
+  bpf-program` (the primary gate now runs in CI). F6 — must-fail negatives for the `program_id`
+  introspection guard (6007, host) and the nonce/holder-binding PDA-substitution guards (6008/6010,
+  bpf). F7 — `@eudi/adapter-solana` `holderKeyHash` + a Rust↔TS KAT. **F1, F3, F4, F5 remain** (await
+  the decisions above — F1/F3 are interface/design changes to the gate).
+- **Decision:** _(user fills in — the approach for F1/F3, and when to take F4/F5)_
+
+---
+
 ## ISSUE-0004 · P2-T19 · Phase-1 validator e2e broken by gate condition 7 (issuer trust)
 - **Status:** DEFERRED → P2-T19 (user decision 2026-06-22)
 - **Opened:** 2026-06-22
