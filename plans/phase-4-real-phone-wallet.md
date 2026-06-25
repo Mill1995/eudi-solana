@@ -19,10 +19,10 @@ grant scoping works. _Milestone post:_ "I connected a real government identity w
   - **Acceptance:** a real phone-wallet KB-JWT (captured) verifies against the gate program (condition 4's audience now admin-configurable — ADR-0007 — to accept the EU hosted verifier's `x509_hash` client_id).
   - **Depends on:** P3-T05 · **Type:** happy-path (guard) · **Status:** ✅ 2026-06-25 · `5ff2212` — captured a real presentation from the released EUDI Android wallet via the EU hosted verifier (`bin/capture-phone-presentation.ts` → `test/fixtures/phone-presentation.json`; ES256, `x509_hash` aud, issuer `backend.issuer.eudiw.dev` chaining to `PID Issuer CA - UT 02`). **Offline guard** `phase4-phone-capture.spec.ts` 5/5 (low-S P-256 verifies, nonce re-derives from the Solana commitment, x509 aud). **Gate change (ADR-0007):** `GateConfig` PDA makes condition 4's `aud` admin-configurable; litesvm `phase4_configurable_aud.rs` 3/3 + all 7 original negatives green; `pnpm verify` clean. **Validator e2e** `phase4-phone-wallet.e2e.spec.ts` 2/2 on a live validator: the real phone proof gates the bound action; its replay reverts `NonceConsumed`. phase1.e2e re-green against the same gate (configurable aud both directions).
 
-- [ ] **P4-T02** — Real-phone presentation flows through the Phase-2 verifier pipeline unchanged
+- [x] **P4-T02** — Real-phone presentation flows through the Phase-2 verifier pipeline unchanged
   - **Verifying test:** `e2e/test/phase4-phone-e2e.e2e.spec.ts` (**E**)
   - **Acceptance:** a phone-originated presentation passes the hardened pipeline with no gate changes.
-  - **Depends on:** P4-T01 · **Type:** happy-path · **Status:**
+  - **Depends on:** P4-T01 · **Type:** happy-path · **Status:** ✅ 2026-06-25 · `9ea2991` — `phase4-phone-e2e.e2e.spec.ts` 2/2 on a live validator: offline SD-JWT parity (`recomputeSdHash`, aud, nonce binding; EU hosted verifier validated at capture) then the same captured phone proof gates the bound action; replay reverts `NonceConsumed`. No further gate changes beyond P4-T01's configurable `aud`.
 
 - [ ] **P4-T03** — (Stretch) EVM adapter: shared `ProofEnvelope` binds on an EVM L2
   - **Verifying test:** `packages/adapter-evm/test/contract.spec.ts` (**T**) via `@eudi/adapter-contract`
