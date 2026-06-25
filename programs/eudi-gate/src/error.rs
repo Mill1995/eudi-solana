@@ -52,4 +52,10 @@ pub enum GateError {
     /// revoked issuer).
     #[msg("Issuer-attestation account is not the expected PDA for the holder's issuer")]
     IssuerAttestationPdaMismatch,
+    /// The signer is not the gate-config admin authorized to set the expected audience.
+    #[msg("Signer is not the gate-config admin")]
+    UnauthorizedGateAdmin,
+    /// The supplied expected audience exceeds the gate config's maximum length.
+    #[msg("Expected audience exceeds the maximum length")]
+    AudienceTooLong,
 }

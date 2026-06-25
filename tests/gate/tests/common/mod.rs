@@ -264,6 +264,7 @@ pub fn build_gate_instructions(
         vec![
             AccountMeta::new(*signer, true),
             AccountMeta::new_readonly(instructions_sysvar(), false),
+            AccountMeta::new_readonly(gate_config_pda(), false),
             AccountMeta::new(nonce_account, false),
             AccountMeta::new_readonly(holder_binding_account, false),
             AccountMeta::new_readonly(issuer_attestation_account, false),
@@ -293,15 +294,39 @@ pub fn set_unix_timestamp(svm: &mut LiteSVM, unix_timestamp: i64) {
     svm.set_sysvar::<Clock>(&clock);
 }
 
-/// A precompile-enabled litesvm with `eudi_gate.so` loaded and the clock at [`TEST_NOW`] (inside the
-/// validity window), ready to dispatch `verify_bound_presentation`. Tests needing a specific time
-/// (e.g. expired / not-yet-valid) call [`set_unix_timestamp`] afterwards.
+/// A precompile-enabled litesvm with `eudi_gate.so` loaded, the clock at [`TEST_NOW`] (inside the
+/// validity window), AND the gate config initialized with the default `VERIFIER_CLIENT_ID` audience.
+/// `verify_bound_presentation` now requires the gate-config account, so EVERY gate-tx test needs it
+/// present — this is the base setup even for tests that fail before condition 4. Tests needing a
+/// specific time (e.g. expired / not-yet-valid) call [`set_unix_timestamp`] afterwards.
 pub fn gate_loaded_svm() -> LiteSVM {
+    gate_loaded_svm_with_admin().0
+}
+
+/// As [`gate_loaded_svm`], but also returns the config/registry **admin** keypair — the program's
+/// upgrade authority, so the same key may go on to initialize the issuer registry. The gate config is
+/// initialized with [`eudi_gate::binding::VERIFIER_CLIENT_ID`], so the happy-path KB-JWTs (whose `aud`
+/// sources from that constant) still match condition 4.
+pub fn gate_loaded_svm_with_admin() -> (LiteSVM, Keypair) {
     let mut svm = svm_with_precompiles();
     svm.add_program_from_file(gate_program_id(), GATE_SO_PATH)
         .expect("load target/deploy/eudi_gate.so — run `anchor build` first");
     set_unix_timestamp(&mut svm, TEST_NOW);
-    svm
+    let admin = Keypair::new();
+    svm.airdrop(&admin.pubkey(), 1_000_000_000)
+        .expect("airdrop to gate admin");
+    // The admin must be the program's upgrade authority (F1); bind it before init.
+    set_program_upgrade_authority(&mut svm, &admin.pubkey());
+    send_signed(
+        &mut svm,
+        &[init_gate_config_ix(
+            &admin.pubkey(),
+            eudi_gate::binding::VERIFIER_CLIENT_ID,
+        )],
+        &[&admin],
+    )
+    .expect("init gate config");
+    (svm, admin)
 }
 
 /// `GateError::UnauthorizedRegistryAdmin` is the 10th `#[error_code]` variant (index 9), so Anchor
@@ -478,33 +503,100 @@ pub fn attest_holder_ix(
     )
 }
 
-/// Load the gate `.so`, set the clock in-window, AND register + attest the SHARED test holder so a
-/// validly-bound presentation satisfies condition 7. Happy-path program tests use this; a test that
-/// fails BEFORE condition 7 (e.g. wrong signer) can use the plain [`gate_loaded_svm`].
+/// Load the gate `.so`, set the clock in-window, init the gate config (default audience), AND
+/// register + attest the SHARED test holder so a validly-bound presentation satisfies condition 7.
+/// Happy-path program tests use this; a test that fails BEFORE condition 7 (e.g. wrong signer) can use
+/// the plain [`gate_loaded_svm`].
 pub fn gate_loaded_svm_with_trusted_holder() -> LiteSVM {
-    let mut svm = gate_loaded_svm();
-    let admin = Keypair::new();
-    svm.airdrop(&admin.pubkey(), 1_000_000_000)
-        .expect("airdrop to registry admin");
-    // The registry admin must be the program's upgrade authority (F1); bind it before init.
-    set_program_upgrade_authority(&mut svm, &admin.pubkey());
-    send_signed(&mut svm, &[init_registry_ix(&admin.pubkey())], &[&admin])
-        .expect("init issuer registry");
+    let (mut svm, admin) = gate_loaded_svm_with_admin();
+    setup_trusted_holder(&mut svm, &admin);
+    svm
+}
+
+/// As [`gate_loaded_svm_with_trusted_holder`], but the gate config's expected audience is set to
+/// `expected_aud` (the admin updates it via `set_expected_aud`). Proves condition 4 reads the
+/// configurable value, not the compile-time constant — a presentation addressed to a deployment-chosen
+/// verifier (e.g. the EU hosted verifier's `x509_hash:<hash>` client_id) is accepted (P4-T01).
+pub fn gate_loaded_svm_with_trusted_holder_aud(expected_aud: &str) -> LiteSVM {
+    let (mut svm, admin) = gate_loaded_svm_with_admin();
     send_signed(
         &mut svm,
-        &[add_issuer_ix(&admin.pubkey(), &TEST_ISSUER)],
+        &[set_expected_aud_ix(&admin.pubkey(), expected_aud)],
         &[&admin],
+    )
+    .expect("set expected aud");
+    setup_trusted_holder(&mut svm, &admin);
+    svm
+}
+
+/// Register + attest the SHARED test holder under [`TEST_ISSUER`] with `admin` (the upgrade authority,
+/// already bound by [`gate_loaded_svm_with_admin`]).
+fn setup_trusted_holder(svm: &mut LiteSVM, admin: &Keypair) {
+    send_signed(svm, &[init_registry_ix(&admin.pubkey())], &[admin]).expect("init issuer registry");
+    send_signed(
+        svm,
+        &[add_issuer_ix(&admin.pubkey(), &TEST_ISSUER)],
+        &[admin],
     )
     .expect("add the test issuer");
     send_signed(
-        &mut svm,
+        svm,
         &[attest_holder_ix(
             &admin.pubkey(),
             &test_holder_key_hash(),
             &TEST_ISSUER,
         )],
-        &[&admin],
+        &[admin],
     )
     .expect("attest the test holder");
-    svm
+}
+
+/// The singleton gate-config PDA, rebuilt as the tx-path `solana_pubkey::Pubkey`.
+pub fn gate_config_pda() -> Pubkey {
+    Pubkey::new_from_array(eudi_gate::config::derive_gate_config_pda().0.to_bytes())
+}
+
+/// `GateError::UnauthorizedGateAdmin` is the 13th `#[error_code]` variant (index 12) → 6012.
+pub const UNAUTHORIZED_GATE_ADMIN_CODE: u32 = 6012;
+
+/// `GateError::AudienceTooLong` is the 14th `#[error_code]` variant (index 13) → 6013.
+pub const AUDIENCE_TOO_LONG_CODE: u32 = 6013;
+
+/// `init_gate_config(expected_aud)` ix: the admin (signer + payer) creates the gate-config singleton.
+/// Account order mirrors the `InitGateConfig` context (admin, gate_config, program, program_data,
+/// system_program); the program + ProgramData accounts bind the admin to the upgrade authority (F1),
+/// so init only succeeds when the SVM's upgrade authority is set to it.
+pub fn init_gate_config_ix(admin: &Pubkey, expected_aud: &str) -> Instruction {
+    let data = eudi_gate::instruction::InitGateConfig {
+        expected_aud: expected_aud.to_string(),
+    }
+    .data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new(gate_config_pda(), false),
+            AccountMeta::new_readonly(gate_program_id(), false),
+            AccountMeta::new_readonly(gate_programdata_address(), false),
+            AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+        ],
+    )
+}
+
+/// `set_expected_aud(expected_aud)` ix. Account order mirrors the `SetExpectedAud` context (admin,
+/// gate_config); admin-only via the config's `has_one = admin`.
+pub fn set_expected_aud_ix(admin: &Pubkey, expected_aud: &str) -> Instruction {
+    let data = eudi_gate::instruction::SetExpectedAud {
+        expected_aud: expected_aud.to_string(),
+    }
+    .data();
+    Instruction::new_with_bytes(
+        gate_program_id(),
+        &data,
+        vec![
+            AccountMeta::new(*admin, true),
+            AccountMeta::new(gate_config_pda(), false),
+        ],
+    )
 }

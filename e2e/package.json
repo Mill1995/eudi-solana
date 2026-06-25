@@ -14,9 +14,14 @@
     "@eudi/signer-credo": "workspace:*",
     "@eudi/signer-mock": "workspace:*",
     "@eudi/verifier-client": "workspace:*",
-    "@solana/web3.js": "1.98.4"
+    "@solana/web3.js": "1.98.4",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
+    "@noble/curves": "2.2.0",
+    "@noble/hashes": "2.2.0",
+    "@types/qrcode": "1.5.6",
+    "jose": "6.2.3",
     "vitest": "4.1.9"
   }
 }

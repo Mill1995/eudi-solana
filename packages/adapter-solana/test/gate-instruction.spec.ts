@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildVerifyBoundPresentationData } from "../src/index";
+import {
+  buildInitGateConfigData,
+  buildSetExpectedAudData,
+  buildVerifyBoundPresentationData,
+} from "../src/index";
 
 /**
  * Known-answer coverage for the gate instruction encoder. The e2e (P1-T08) submits this data as
@@ -60,5 +64,29 @@ describe("buildVerifyBoundPresentationData (P1-T08 gate instruction encoder)", (
     expect(() => buildVerifyBoundPresentationData({ ...args, expiry: 1.5 })).toThrow(
       /non-negative/u,
     );
+  });
+});
+
+/** sha256("global:<name>")[0..8], computed independently of the encoders. */
+const INIT_GATE_CONFIG_DISCRIMINATOR = new Uint8Array([140, 212, 49, 247, 167, 234, 94, 36]);
+const SET_EXPECTED_AUD_DISCRIMINATOR = new Uint8Array([139, 252, 247, 208, 228, 14, 112, 151]);
+
+describe("gate-config instruction encoders (condition 4 configurable audience)", () => {
+  const AUD = "x509_hash:LTHlBmrN6Wc9oE3TxFZp47fET6iFBQIiwMJiu3BLcqw";
+  const AUD_BYTES = new TextEncoder().encode(AUD);
+
+  it("init_gate_config lays out discriminator ‖ borsh-string(expected_aud)", () => {
+    const data = buildInitGateConfigData(AUD);
+    expect(data.subarray(0, 8)).toEqual(INIT_GATE_CONFIG_DISCRIMINATOR);
+    expect(new DataView(data.buffer, data.byteOffset).getUint32(8, true)).toBe(AUD_BYTES.length);
+    expect(data.subarray(12)).toEqual(AUD_BYTES);
+    expect(data).toHaveLength(8 + 4 + AUD_BYTES.length);
+  });
+
+  it("set_expected_aud lays out discriminator ‖ borsh-string(expected_aud)", () => {
+    const data = buildSetExpectedAudData(AUD);
+    expect(data.subarray(0, 8)).toEqual(SET_EXPECTED_AUD_DISCRIMINATOR);
+    expect(new DataView(data.buffer, data.byteOffset).getUint32(8, true)).toBe(AUD_BYTES.length);
+    expect(data.subarray(12)).toEqual(AUD_BYTES);
   });
 });

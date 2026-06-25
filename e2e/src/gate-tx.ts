@@ -1,8 +1,10 @@
 import {
   buildAddTrustedIssuerData,
   buildAttestHolderData,
+  buildInitGateConfigData,
   buildInitIssuerRegistryData,
   buildSecp256r1InstructionData,
+  buildSetExpectedAudData,
   buildVerifyBoundPresentationData,
   holderKeyHash,
   SECP256R1_PROGRAM_ID,
@@ -31,6 +33,8 @@ const HOLDER_BINDING_SEED = "holder_binding";
 const ISSUER_ATTESTATION_SEED = "issuer_attestation";
 /** Seed for the singleton registry PDA (`eudi_gate::issuer::ISSUER_REGISTRY_SEED`). */
 const ISSUER_REGISTRY_SEED = "issuer_registry";
+/** Seed for the singleton gate-config PDA (`eudi_gate::config::GATE_CONFIG_SEED`). */
+const GATE_CONFIG_SEED = "gate_config";
 
 /**
  * The BPF upgradeable loader. The program's ProgramData account (which carries its upgrade
@@ -65,6 +69,11 @@ export function deriveIssuerAttestationPda(issuerId: Uint8Array, programId: Publ
 /** The singleton trusted-issuer registry PDA. */
 export function deriveIssuerRegistryPda(programId: PublicKey): PublicKey {
   return programAddress([Buffer.from(ISSUER_REGISTRY_SEED)], programId);
+}
+
+/** The singleton gate-config PDA (holds condition 4's expected audience). */
+export function deriveGateConfigPda(programId: PublicKey): PublicKey {
+  return programAddress([Buffer.from(GATE_CONFIG_SEED)], programId);
 }
 
 /** The program's ProgramData account (holds its upgrade authority). */
@@ -106,8 +115,9 @@ export interface GateTxParams {
  *
  * The commitment digest (the nonce-PDA seed) is re-derived here from the same bound inputs the gate
  * instruction data carries, so the nonce PDA always matches the commitment the gate re-derives and
- * checks against the signed nonce. The 6 accounts mirror `VerifyBoundPresentation` exactly:
- * `[signer (Signer, mut), instructions, nonce (mut), holder_binding, issuer_attestation, system_program]`.
+ * checks against the signed nonce. The 7 accounts mirror `VerifyBoundPresentation` exactly:
+ * `[signer (Signer, mut), instructions, gate_config, nonce (mut), holder_binding, issuer_attestation,
+ * system_program]`.
  *
  * @returns the precompile instruction (index 0) and the gate instruction (index 1).
  */
@@ -129,6 +139,7 @@ export function buildGateInstructions(
     keys: [
       { pubkey: signer, isSigner: true, isWritable: true },
       { pubkey: SYSVAR_INSTRUCTIONS_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: deriveGateConfigPda(programId), isSigner: false, isWritable: false },
       { pubkey: noncePda, isSigner: false, isWritable: true },
       { pubkey: holderBinding, isSigner: false, isWritable: false },
       { pubkey: issuerAttestation, isSigner: false, isWritable: false },
@@ -222,5 +233,51 @@ export function buildAttestHolderInstruction(
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data: Buffer.from(buildAttestHolderData(holderKeyHashBytes, issuerId)),
+  });
+}
+
+/**
+ * Build `init_gate_config(expected_aud)` — the one-time gate-config bootstrap (condition 4's expected
+ * audience). Like the registry, the admin MUST be the program's upgrade authority (security audit F1);
+ * a non-authority reverts with `UnauthorizedGateAdmin`.
+ *
+ * Accounts: `[admin (Signer, mut), gate_config (mut), program, program_data, system_program]`.
+ */
+export function buildInitGateConfigInstruction(
+  programId: PublicKey,
+  admin: PublicKey,
+  expectedAud: string,
+): TransactionInstruction {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: admin, isSigner: true, isWritable: true },
+      { pubkey: deriveGateConfigPda(programId), isSigner: false, isWritable: true },
+      { pubkey: programId, isSigner: false, isWritable: false },
+      { pubkey: deriveProgramDataPda(programId), isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(buildInitGateConfigData(expectedAud)),
+  });
+}
+
+/**
+ * Build `set_expected_aud(expected_aud)` — retarget condition 4 at a deployment-chosen verifier
+ * `client_id`. Admin-only (the config's `has_one = admin`).
+ *
+ * Accounts: `[admin (Signer, mut), gate_config (mut)]`.
+ */
+export function buildSetExpectedAudInstruction(
+  programId: PublicKey,
+  admin: PublicKey,
+  expectedAud: string,
+): TransactionInstruction {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      { pubkey: admin, isSigner: true, isWritable: true },
+      { pubkey: deriveGateConfigPda(programId), isSigner: false, isWritable: true },
+    ],
+    data: Buffer.from(buildSetExpectedAudData(expectedAud)),
   });
 }

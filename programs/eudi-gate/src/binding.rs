@@ -23,11 +23,13 @@ use base64::Engine as _;
 use crate::commitment::derive_commitment;
 use crate::error::GateError;
 
-/// The verifier's OpenID4VP `client_id` this gate accepts presentations for (gate condition 4).
-/// A presentation's KB-JWT `aud` must equal this, so a proof made for one verifier cannot be
-/// replayed at another. Compile-time config for the PoC's single self-hosted verifier; an admin-set
-/// config/registry PDA (cf. P2-T06/T07) would later make it deployment-configurable. The bpf gate
-/// tests' KB-JWTs source their `aud` from this constant, so the two cannot drift.
+/// The DEFAULT verifier OpenID4VP `client_id` the gate's condition 4 accepts: a presentation's KB-JWT
+/// `aud` must equal the configured value, so a proof made for one verifier cannot be replayed at
+/// another. As of Phase 4 the expected `aud` is admin-configurable on-chain — it lives in the
+/// [`crate::config::GateConfig`] PDA (`init_gate_config` seeds it with this constant; `set_expected_aud`
+/// updates it) — so a deployment presenting to the EU hosted verifier (an unknowable-at-compile-time
+/// `x509_hash:<hash>` client_id) can retarget condition 4 without a redeploy. This constant remains the
+/// self-hosted-verifier default and the value the litesvm happy-path KB-JWTs source their `aud` from.
 pub const VERIFIER_CLIENT_ID: &str = "https://verifier.eudi.example";
 
 /// Assert the KB-JWT the precompile verified carries, as its `nonce`, the commitment re-derived

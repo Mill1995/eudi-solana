@@ -96,3 +96,23 @@ export function holderBindingKey(compactSdJwtVc: string): Uint8Array {
   compressed.set(x, 1);
   return compressed;
 }
+
+/**
+ * The holder's `cnf` device key as the 64-byte uncompressed P-256 point `x ‖ y` (no `0x04` prefix) —
+ * the encoding the {@link import("@eudi/proof-core").ProofEnvelope} carries for an EVM P-256
+ * precompile. The coordinates are read straight from the `cnf.jwk`, so no curve decompression is
+ * needed; it is the same key {@link holderBindingKey} compresses.
+ *
+ * @param compactSdJwtVc - a compact `<issuer-jwt>~<disclosure>…~` SD-JWT VC.
+ * @returns the 64-byte uncompressed P-256 holder key (`x ‖ y`).
+ * @throws {IssuerTrustError} when `cnf.jwk` is absent, not EC P-256, or has bad coordinates.
+ */
+export function holderBindingKeyUncompressed(compactSdJwtVc: string): Uint8Array {
+  const jwk = readConfirmationJwk(issuerJwtPayload(compactSdJwtVc));
+  const x = decodeCoordinate(jwk["x"], "x");
+  const y = decodeCoordinate(jwk["y"], "y");
+  const uncompressed = new Uint8Array(P256_COORDINATE_BYTES * 2);
+  uncompressed.set(x, 0);
+  uncompressed.set(y, P256_COORDINATE_BYTES);
+  return uncompressed;
+}

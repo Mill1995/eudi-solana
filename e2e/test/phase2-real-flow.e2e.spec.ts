@@ -27,17 +27,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildGateInstructions } from "../src/gate-tx";
 import {
   bootstrapTrustedHolder,
+  ensureGateConfig,
   fixtureAttestationInputs,
   gateIssuedAt,
   loadAdminKeypair,
   resolveGateProgramId,
 } from "../src/registry-setup";
 
-// Phase-2 e2e (P2-T19): the full real flow on a real validator + the on-chain replay/expired
-// negatives (validator parity for the litesvm gate). The verifier validates off-chain (P2-T08/T05);
-// the SAME commitment gates the KB-JWT on-chain via the 6-account condition-7 tx (trust anchor
-// bootstrapped through the @eudi/agent bridge, admin = the upgrade authority, F1). Run a validator +
-// `anchor deploy` + `docker compose up -d verifier`; the negatives need only the validator. ISSUE-0004.
+// Phase-2 e2e (P2-T19): the full real flow on a real validator + the on-chain replay/expired negatives
+// (validator parity for the litesvm gate). The verifier validates off-chain (P2-T08/T05); the SAME
+// commitment gates the KB-JWT on-chain via the condition-7 tx (trust anchor + configurable audience via
+// @eudi/agent, admin = upgrade authority, F1). Run a validator + `anchor deploy` + docker verifier.
 
 const RPC_URL = process.env["SOLANA_RPC_URL"] ?? "http://127.0.0.1:8899";
 const VERIFIER_BASE_URL = process.env["VERIFIER_BASE_URL"] ?? "http://localhost:8081";
@@ -113,6 +113,7 @@ async function prepareGateEnv(connection: Connection, fundees: PublicKey[]): Pro
     }
     const admin = loadAdminKeypair();
     await Promise.all([...fundees, admin.publicKey].map((pubkey) => airdrop(connection, pubkey)));
+    await ensureGateConfig({ connection, programId, admin, expectedAud: GATE_VERIFIER_CLIENT_ID });
     await bootstrapTrustedHolder({
       connection,
       programId,

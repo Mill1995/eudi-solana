@@ -202,6 +202,50 @@ export function buildAttestHolderData(
   return data;
 }
 
+/** The gate-config instructions whose discriminators these encode (gate condition 4). */
+const INIT_GATE_CONFIG = "init_gate_config";
+const SET_EXPECTED_AUD = "set_expected_aud";
+
+/** Borsh-encode a `String`: a 4-byte little-endian length prefix then the UTF-8 content bytes. */
+function encodeBorshString(value: string): Uint8Array {
+  const content = new TextEncoder().encode(value);
+  const data = new Uint8Array(4 + content.length);
+  new DataView(data.buffer).setUint32(0, content.length, true);
+  data.set(content, 4);
+  return data;
+}
+
+/**
+ * Build the Anchor instruction data for `init_gate_config`: the 8-byte discriminator then the Borsh
+ * `String` `expected_aud` (gate condition 4's configurable verifier `client_id`). Pair it with the
+ * accounts `[admin (Signer, mut), gate_config (mut), program, program_data, system_program]`.
+ *
+ * @param expectedAud - the verifier `client_id` a presentation's KB-JWT `aud` must equal.
+ * @returns the instruction data (8 discriminator + 4 length + `expected_aud` bytes).
+ */
+export function buildInitGateConfigData(expectedAud: string): Uint8Array {
+  const aud = encodeBorshString(expectedAud);
+  const data = new Uint8Array(DISCRIMINATOR_BYTES + aud.length);
+  data.set(anchorDiscriminator(INIT_GATE_CONFIG), 0);
+  data.set(aud, DISCRIMINATOR_BYTES);
+  return data;
+}
+
+/**
+ * Build the Anchor instruction data for `set_expected_aud`: the 8-byte discriminator then the Borsh
+ * `String` `expected_aud`. Pair it with the accounts `[admin (Signer), gate_config (mut)]`.
+ *
+ * @param expectedAud - the new verifier `client_id` condition 4 will accept.
+ * @returns the instruction data (8 discriminator + 4 length + `expected_aud` bytes).
+ */
+export function buildSetExpectedAudData(expectedAud: string): Uint8Array {
+  const aud = encodeBorshString(expectedAud);
+  const data = new Uint8Array(DISCRIMINATOR_BYTES + aud.length);
+  data.set(anchorDiscriminator(SET_EXPECTED_AUD), 0);
+  data.set(aud, DISCRIMINATOR_BYTES);
+  return data;
+}
+
 /** SEC1-compressed P-256 public key length (the holder-binding PDA seed input). */
 const COMPRESSED_PUBKEY_BYTES = 33;
 

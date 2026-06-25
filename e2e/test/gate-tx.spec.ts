@@ -7,7 +7,10 @@ import {
   buildAddTrustedIssuerInstruction,
   buildAttestHolderInstruction,
   buildGateInstructions,
+  buildInitGateConfigInstruction,
   buildInitIssuerRegistryInstruction,
+  buildSetExpectedAudInstruction,
+  deriveGateConfigPda,
   deriveHolderBindingPda,
   deriveIssuerAttestationPda,
   deriveIssuerRegistryPda,
@@ -63,9 +66,15 @@ describe("PDA derivations mirror eudi_gate seeds (known-answer)", () => {
     const nonce = deriveNoncePda(new Uint8Array(32).fill(1), PROGRAM_ID);
     expect(nonce.equals(deriveNoncePda(new Uint8Array(32).fill(2), PROGRAM_ID))).toBe(false);
   });
+
+  it("derives the gate-config PDA deterministically and distinctly from the registry", () => {
+    const config = deriveGateConfigPda(PROGRAM_ID);
+    expect(config.equals(deriveGateConfigPda(PROGRAM_ID))).toBe(true);
+    expect(config.equals(deriveIssuerRegistryPda(PROGRAM_ID))).toBe(false);
+  });
 });
 
-describe("buildGateInstructions assembles the 6-account condition-7 gate tx (ISSUE-0004)", () => {
+describe("buildGateInstructions assembles the 7-account condition-7 gate tx (ISSUE-0004)", () => {
   const [precompileIx, gateIx] = buildGateInstructions({
     programId: PROGRAM_ID,
     boundPubkey: SIGNER,
@@ -82,9 +91,9 @@ describe("buildGateInstructions assembles the 6-account condition-7 gate tx (ISS
     expect(precompileIx.keys).toHaveLength(0);
   });
 
-  it("passes exactly [signer, instructions, nonce, holder_binding, issuer_attestation, system_program]", () => {
+  it("passes exactly [signer, instructions, gate_config, nonce, holder_binding, issuer_attestation, system_program]", () => {
     const keys = gateIx.keys;
-    expect(keys).toHaveLength(6);
+    expect(keys).toHaveLength(7);
 
     expect(keys[0]).toMatchObject({ isSigner: true, isWritable: true });
     expect(keys[0]?.pubkey.equals(SIGNER)).toBe(true);
@@ -92,23 +101,27 @@ describe("buildGateInstructions assembles the 6-account condition-7 gate tx (ISS
     expect(keys[1]).toMatchObject({ isSigner: false, isWritable: false });
     expect(keys[1]?.pubkey.equals(SYSVAR_INSTRUCTIONS_PUBKEY)).toBe(true);
 
+    // gate_config (ro): the singleton config PDA the gate reads condition 4's expected audience from.
+    expect(keys[2]).toMatchObject({ isSigner: false, isWritable: false });
+    expect(keys[2]?.pubkey.equals(deriveGateConfigPda(PROGRAM_ID))).toBe(true);
+
     // nonce (mut): seeded by the commitment digest the gate re-derives from the args it carries.
-    expect(keys[2]).toMatchObject({ isSigner: false, isWritable: true });
+    expect(keys[3]).toMatchObject({ isSigner: false, isWritable: true });
 
     // holder_binding (ro): seeded by SHA-256(precompile-verified compressed key).
-    expect(keys[3]).toMatchObject({ isSigner: false, isWritable: false });
+    expect(keys[4]).toMatchObject({ isSigner: false, isWritable: false });
     expect(
-      keys[3]?.pubkey.equals(
+      keys[4]?.pubkey.equals(
         deriveHolderBindingPda(holderKeyHash(ENVELOPE.pubkeyCompressed), PROGRAM_ID),
       ),
     ).toBe(true);
 
     // issuer_attestation (ro): seeded by the issuer id the holder was attested under.
-    expect(keys[4]).toMatchObject({ isSigner: false, isWritable: false });
-    expect(keys[4]?.pubkey.equals(deriveIssuerAttestationPda(ISSUER_ID, PROGRAM_ID))).toBe(true);
-
     expect(keys[5]).toMatchObject({ isSigner: false, isWritable: false });
-    expect(keys[5]?.pubkey.equals(SystemProgram.programId)).toBe(true);
+    expect(keys[5]?.pubkey.equals(deriveIssuerAttestationPda(ISSUER_ID, PROGRAM_ID))).toBe(true);
+
+    expect(keys[6]).toMatchObject({ isSigner: false, isWritable: false });
+    expect(keys[6]?.pubkey.equals(SystemProgram.programId)).toBe(true);
   });
 
   it("carries the verify_bound_presentation data (discriminator + 112-byte args)", () => {
@@ -153,5 +166,33 @@ describe("registry bootstrap instruction account shapes", () => {
       true,
     );
     expect(ix.data).toHaveLength(72);
+  });
+});
+
+describe("gate-config instruction account shapes (condition 4 configurable audience)", () => {
+  const EXPECTED_AUD = "x509_hash:LTHlBmrN6Wc9oE3TxFZp47fET6iFBQIiwMJiu3BLcqw";
+
+  it("init_gate_config → [admin(s,w), gate_config(w), program, program_data, system_program]", () => {
+    const ix = buildInitGateConfigInstruction(PROGRAM_ID, ADMIN, EXPECTED_AUD);
+    expect(ix.keys).toHaveLength(5);
+    expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
+    expect(ix.keys[0]?.pubkey.equals(ADMIN)).toBe(true);
+    expect(ix.keys[1]).toMatchObject({ isSigner: false, isWritable: true });
+    expect(ix.keys[1]?.pubkey.equals(deriveGateConfigPda(PROGRAM_ID))).toBe(true);
+    expect(ix.keys[2]?.pubkey.equals(PROGRAM_ID)).toBe(true);
+    expect(ix.keys[3]?.pubkey.equals(deriveProgramDataPda(PROGRAM_ID))).toBe(true);
+    expect(ix.keys[4]?.pubkey.equals(SystemProgram.programId)).toBe(true);
+    // 8 discriminator + 4-byte Borsh length + the UTF-8 aud bytes.
+    expect(ix.data).toHaveLength(8 + 4 + EXPECTED_AUD.length);
+  });
+
+  it("set_expected_aud → [admin(s,w), gate_config(w)]", () => {
+    const ix = buildSetExpectedAudInstruction(PROGRAM_ID, ADMIN, EXPECTED_AUD);
+    expect(ix.keys).toHaveLength(2);
+    expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
+    expect(ix.keys[0]?.pubkey.equals(ADMIN)).toBe(true);
+    expect(ix.keys[1]).toMatchObject({ isSigner: false, isWritable: true });
+    expect(ix.keys[1]?.pubkey.equals(deriveGateConfigPda(PROGRAM_ID))).toBe(true);
+    expect(ix.data).toHaveLength(8 + 4 + EXPECTED_AUD.length);
   });
 });

@@ -17,7 +17,10 @@ import {
 import {
   buildAddTrustedIssuerInstruction,
   buildAttestHolderInstruction,
+  buildInitGateConfigInstruction,
   buildInitIssuerRegistryInstruction,
+  buildSetExpectedAudInstruction,
+  deriveGateConfigPda,
   deriveHolderBindingPda,
   deriveIssuerAttestationPda,
   deriveIssuerRegistryPda,
@@ -123,6 +126,39 @@ export function loadAdminKeypair(): Keypair {
     );
   }
   return Keypair.fromSecretKey(Uint8Array.from(secret));
+}
+
+/**
+ * Point the gate's condition-4 audience at `expectedAud` for this run (gate config singleton).
+ *
+ * The `GateConfig` PDA is a singleton the validator shares across e2e files, but each file needs the
+ * audience set to the verifier its presentation is addressed to. So this initializes the config (admin
+ * = the program's upgrade authority, security audit F1) when absent, and otherwise re-points it via
+ * `set_expected_aud` — idempotent and safe to call in every `beforeAll`, since the files run
+ * sequentially (`fileParallelism: false`) and each sets the audience it needs before gating.
+ */
+export async function ensureGateConfig(params: {
+  readonly connection: Connection;
+  readonly programId: PublicKey;
+  readonly admin: Keypair;
+  readonly expectedAud: string;
+}): Promise<void> {
+  const { connection, programId, admin, expectedAud } = params;
+  const configPda = deriveGateConfigPda(programId);
+  if ((await connection.getAccountInfo(configPda)) === null) {
+    await ensureAccount(
+      connection,
+      configPda,
+      buildInitGateConfigInstruction(programId, admin.publicKey, expectedAud),
+      admin,
+    );
+  }
+  // Whether just-initialized or pre-existing from another e2e file, re-point it at this run's audience.
+  await sendAndConfirmTransaction(
+    connection,
+    new Transaction().add(buildSetExpectedAudInstruction(programId, admin.publicKey, expectedAud)),
+    [admin],
+  );
 }
 
 async function ensureAccount(

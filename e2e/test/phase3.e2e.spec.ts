@@ -28,6 +28,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildGateInstructions, deriveNoncePda } from "../src/gate-tx";
 import {
   bootstrapTrustedHolder,
+  ensureGateConfig,
   fixtureAttestationInputs,
   gateIssuedAt,
   loadAdminKeypair,
@@ -39,6 +40,8 @@ import {
 
 const RPC_URL = process.env["SOLANA_RPC_URL"] ?? "http://127.0.0.1:8899";
 const VERIFIER_BASE_URL = process.env["VERIFIER_BASE_URL"] ?? "http://localhost:8081";
+/** Must equal the gate config's expected audience; the docker verifier sets its client_id to it. */
+const GATE_VERIFIER_CLIENT_ID = "https://verifier.eudi.example";
 const QUERY_ID = "pid";
 const THRESHOLD_LAMPORTS = 1_000_000;
 const HIGH_VALUE_LAMPORTS = 5_000_000;
@@ -106,6 +109,7 @@ async function prepareGateEnv(connection: Connection, fundees: PublicKey[]): Pro
     }
     const admin = loadAdminKeypair();
     await Promise.all([...fundees, admin.publicKey].map((pubkey) => airdrop(connection, pubkey)));
+    await ensureGateConfig({ connection, programId, admin, expectedAud: GATE_VERIFIER_CLIENT_ID });
     await bootstrapTrustedHolder({
       connection,
       programId,

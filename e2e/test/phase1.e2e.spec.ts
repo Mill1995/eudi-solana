@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildGateInstructions } from "../src/gate-tx";
 import {
   bootstrapTrustedHolder,
+  ensureGateConfig,
   fixtureAttestationInputs,
   gateIssuedAt,
   loadAdminKeypair,
@@ -102,6 +103,7 @@ describe("Phase 1 e2e: a genuine KB-JWT gates a Solana action on a real validato
     await fund(agent.publicKey);
     await fund(attacker.publicKey);
     await fund(admin.publicKey);
+    await ensureGateConfig({ connection, programId, admin, expectedAud: AUDIENCE });
     await bootstrapTrustedHolder({
       connection,
       programId,

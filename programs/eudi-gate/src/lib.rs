@@ -18,11 +18,13 @@ use anchor_lang::prelude::*;
 
 pub mod binding;
 pub mod commitment;
+pub mod config;
 pub mod error;
 pub mod introspection;
 pub mod issuer;
 pub mod nonce;
 
+use crate::config::GateConfig;
 use crate::error::GateError;
 use crate::issuer::{HolderBinding, IssuerAttestation, IssuerRegistry};
 
@@ -50,8 +52,8 @@ pub mod eudi_gate {
     /// Issuer trust (condition 7) is a later Phase-2 condition; condition 5 (`sd_hash`) is verified
     /// off-chain by the verifier, never on-chain (docs/plan/adr/0006-sd-hash-verified-off-chain.md).
     /// Now enforced: the commitment binding (2), signer binding (3), the `aud` audience (4, against the
-    /// configured `VERIFIER_CLIENT_ID`), and condition 6 — the `iat ≤ now < expiry` window (against
-    /// the on-chain clock) and the one-time nonce PDA (created-and-consumed).
+    /// admin-configured `gate_config.expected_aud`), and condition 6 — the `iat ≤ now < expiry` window
+    /// (against the on-chain clock) and the one-time nonce PDA (created-and-consumed).
     pub fn verify_bound_presentation(
         ctx: Context<VerifyBoundPresentation>,
         solana_pubkey: [u8; 32],
@@ -69,7 +71,7 @@ pub mod eudi_gate {
             expiry,
         )?;
         binding::assert_bound_signer(&solana_pubkey, &ctx.accounts.signer.key().to_bytes())?;
-        binding::assert_audience(&verified, binding::VERIFIER_CLIENT_ID)?;
+        binding::assert_audience(&verified, &ctx.accounts.gate_config.expected_aud)?;
         binding::assert_within_validity_window(&verified, expiry, Clock::get()?.unix_timestamp)?;
         // Condition 7: the holder key the precompile verified is attested as rooted in a STILL-
         // trusted issuer (the attestation is re-checked, so a revoked issuer cascades). Checked
@@ -136,6 +138,31 @@ pub mod eudi_gate {
         binding.bump = ctx.bumps.holder_binding;
         Ok(())
     }
+
+    /// Initialize the singleton gate config, recording the signer as its admin and `expected_aud` as
+    /// the verifier `client_id` the gate's condition 4 will accept (gate condition 4 is configurable
+    /// from here on, replacing the compile-time `VERIFIER_CLIENT_ID`).
+    ///
+    /// Like the issuer registry, the signer must be the program's **upgrade authority** (the
+    /// deployer), enforced by the `InitGateConfig` account constraints — this closes the deploy→init
+    /// front-run where a first caller could seize the config admin and point condition 4 at an
+    /// attacker-chosen verifier (security audit F1, ISSUE-0005).
+    pub fn init_gate_config(ctx: Context<InitGateConfig>, expected_aud: String) -> Result<()> {
+        config::require_valid_aud_len(&expected_aud)?;
+        let gate_config = &mut ctx.accounts.gate_config;
+        gate_config.admin = ctx.accounts.admin.key();
+        gate_config.bump = ctx.bumps.gate_config;
+        gate_config.expected_aud = expected_aud;
+        Ok(())
+    }
+
+    /// Update the expected audience (gate condition 4). Admin-only: the config's
+    /// `has_one = admin` reverts a non-admin with [`GateError::UnauthorizedGateAdmin`].
+    pub fn set_expected_aud(ctx: Context<SetExpectedAud>, expected_aud: String) -> Result<()> {
+        config::require_valid_aud_len(&expected_aud)?;
+        ctx.accounts.gate_config.expected_aud = expected_aud;
+        Ok(())
+    }
 }
 
 /// Accounts for the no-op [`eudi_gate::health`] entrypoint.
@@ -162,6 +189,14 @@ pub struct VerifyBoundPresentation<'info> {
     /// `load_instruction_at_checked` (rejects any other account). The precompile instruction is
     /// read at a program-controlled index (0), never a caller-supplied one.
     pub instructions: UncheckedAccount<'info>,
+    /// The singleton gate config holding the expected audience (gate condition 4). Seeds confirm it
+    /// is the canonical config PDA; the gate reads `expected_aud` from it instead of a compile-time
+    /// constant, so the trusted value is deployment-configurable by the admin.
+    #[account(
+        seeds = [config::GATE_CONFIG_SEED],
+        bump = gate_config.bump,
+    )]
+    pub gate_config: Account<'info, GateConfig>,
     /// CHECK: the one-time nonce PDA. `nonce::consume_nonce` re-derives its canonical address from
     /// the commitment digest and requires this account to match (`NoncePdaMismatch`), then creates
     /// it (first use) or reverts with `NonceConsumed` (replay). `mut` — the handler creates + writes
@@ -310,4 +345,58 @@ pub struct RemoveTrustedIssuer<'info> {
         bump = attestation.bump,
     )]
     pub attestation: Account<'info, IssuerAttestation>,
+}
+
+/// Accounts for [`eudi_gate::init_gate_config`].
+///
+/// The admin is bound to the program's **upgrade authority** (the deployer): only it may create the
+/// singleton gate config, closing the deploy→init front-run where a first caller would otherwise
+/// seize the config admin and aim condition 4 at an attacker-chosen verifier (security audit F1,
+/// ISSUE-0005). Mirrors [`InitIssuerRegistry`].
+#[derive(Accounts)]
+pub struct InitGateConfig<'info> {
+    /// The admin authority: signs, pays the config rent, and is recorded as the config admin.
+    /// Constrained below to equal the program's upgrade authority.
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    /// The singleton gate-config PDA, created here.
+    #[account(
+        init,
+        payer = admin,
+        space = GateConfig::SIZE,
+        seeds = [config::GATE_CONFIG_SEED],
+        bump,
+    )]
+    pub gate_config: Account<'info, GateConfig>,
+    /// This gate program's own account; its `programdata_address` must equal the passed
+    /// `program_data`, tying the upgrade-authority check below to THIS program.
+    #[account(
+        constraint = program.programdata_address()? == Some(program_data.key())
+            @ GateError::UnauthorizedGateAdmin,
+    )]
+    pub program: Program<'info, program::EudiGate>,
+    /// The program's ProgramData account: only its `upgrade_authority` (the deployer) may initialize
+    /// the config. A non-authority reverts with [`GateError::UnauthorizedGateAdmin`].
+    #[account(
+        constraint = program_data.upgrade_authority_address == Some(admin.key())
+            @ GateError::UnauthorizedGateAdmin,
+    )]
+    pub program_data: Account<'info, ProgramData>,
+    /// The System Program, invoked to create the config account.
+    pub system_program: Program<'info, System>,
+}
+
+/// Accounts for [`eudi_gate::set_expected_aud`].
+#[derive(Accounts)]
+pub struct SetExpectedAud<'info> {
+    /// Must be the config admin (`has_one`); signs the update.
+    pub admin: Signer<'info>,
+    /// The singleton gate config, gating this instruction to its admin.
+    #[account(
+        mut,
+        seeds = [config::GATE_CONFIG_SEED],
+        bump = gate_config.bump,
+        has_one = admin @ GateError::UnauthorizedGateAdmin,
+    )]
+    pub gate_config: Account<'info, GateConfig>,
 }
