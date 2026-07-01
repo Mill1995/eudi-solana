@@ -155,7 +155,9 @@ async function initByReference(
             id: QUERY_ID,
             format: "dc+sd-jwt",
             meta: { vct_values: [pidVct] },
-            claims: [{ path: ["family_name"] }, { path: ["given_name"] }],
+            // Minimal disclosure: only `issuing_country` (credential metadata, not personal data).
+            // The reference PID has no age_over_18 predicate; the gate reads no PID claims anyway.
+            claims: [{ path: ["issuing_country"] }],
           },
         ],
       },
