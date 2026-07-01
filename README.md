@@ -12,7 +12,7 @@ identity can sanction an on-chain action with no trusted middleman.
 
 ## What it does
 
-A holder's EUDI wallet signs (P-256) a challenge that binds *this exact* Solana account + action +
+A holder's EUDI wallet signs (P-256) a challenge that binds _this exact_ Solana account + action +
 a fresh nonce. The Solana program verifies that signature on-chain via the SIMD-0075 precompile
 (by **introspecting** it through the Instructions sysvar — precompiles are not CPI-callable),
 re-derives the commitment, binds the actual transaction signer, and gates the action — all atomic.
@@ -96,6 +96,11 @@ avm install 1.0.2 && avm use 1.0.2
 
 The pinned on-chain matrix (anchor-lang 1.0.2 / litesvm 0.13 / solana-sdk 4.0.0 /
 solana-secp256r1-program 3.0.0) is resolved and locked in `Cargo.lock`.
+
+## Demo
+
+Narrative, recording script, and reproduction steps for the real-phone walkthrough:
+[`docs/demo/STORY.md`](docs/demo/STORY.md).
 
 ## License
 
