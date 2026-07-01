@@ -46,23 +46,24 @@ which is a request hint, not an acceptance gate.)
 disclosures shown and accepted them. The on-chain gate never recomputes it (ADR-0006). The e2e
 additionally recomputes `sd_hash` itself (`recomputeSdHash`) to prove the property independently.
 
-## `client_id` == `aud` == the gate's `VERIFIER_CLIENT_ID`
+## `client_id` == `aud` == the gate's configured `expected_aud`
 
-The on-chain gate (condition 4) accepts only a KB-JWT whose `aud` equals its configured
-`VERIFIER_CLIENT_ID` (`programs/eudi-gate/src/binding.rs`, currently
-`https://verifier.eudi.example`). The holder sets `aud` to the verifier's `client_id`. So all three
-must agree. The verifier is configured with the **`pre-registered`** client-id scheme
+The on-chain gate (condition 4) accepts only a KB-JWT whose `aud` equals the verifier `client_id`
+stored in its singleton `GateConfig` PDA (`programs/eudi-gate/src/config.rs`), seeded at deploy with
+the `VERIFIER_CLIENT_ID` default (`https://verifier.eudi.example`, `binding.rs`) and updatable by the
+admin via `set_expected_aud` (ADR-0007). The holder sets `aud` to the verifier's `client_id`. So all
+three must agree. The self-hosted verifier is configured with the **`pre-registered`** client-id scheme
 (`VERIFIER_CLIENTIDPREFIX=pre-registered`, `VERIFIER_ORIGINALCLIENTID=https://verifier.eudi.example`),
 which emits the original id verbatim with no `scheme:` prefix — the only scheme that yields a bare
 URL.
 
-> **Open design decision (PoC convenience, not production-realistic).** A production EUDI deployment
+> **Cross-verifier coupling (now configurable on-chain — ADR-0007).** A production EUDI deployment
 > uses the `x509_san_dns` scheme, whose `client_id` is `x509_san_dns:<dnsname>` — *not* a bare URL,
-> and not a valid SAN for an `https://` value. Moving off `pre-registered` then requires either
-> changing the gate's `VERIFIER_CLIENT_ID` constant (and the holder's expected `aud`) to the
-> `x509_san_dns:` form, or making it deployment-configurable via an admin-set config PDA (the same
-> generalization sketched for the trusted-issuer registry, P2-T06/T07). This is the cross-verifier
-> coupling that P2-T15 (wrong-audience must-fail) exercises.
+> and not a valid SAN for an `https://` value — and the EU hosted verifier uses `x509_hash:<hash>`.
+> Because `expected_aud` lives in the `GateConfig` PDA (rather than a compile-time constant), a
+> deployment retargets condition 4 to any of these with an admin `set_expected_aud` call — no
+> redeploy. Phase 4 (P4-T01) exercises this against the EU hosted verifier's `x509_hash` client_id;
+> P2-T15 (wrong-audience must-fail) exercises the rejection path.
 
 ## Running it
 

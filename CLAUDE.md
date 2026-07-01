@@ -86,7 +86,7 @@ rewrite; the parallel `@eudi/adapter-contract` for chains (Solana → EVM) is a 
 suite when the EVM adapter lands (Phase 4) (`docs/protocol/proof-envelope.md`).
 
 **Test layers.** Rust **litesvm** (`tests/gate/tests/*.rs`) is the PRIMARY gate — it runs the real
-secp256r1 precompile in-process (litesvm `precompiles` feature + `FeatureSet::all_enabled()`); the 6
+secp256r1 precompile in-process (litesvm `precompiles` feature + litesvm's mainnet feature set); the 6
 on-chain conditions and 7 on-chain must-fail cases live here (`sd_hash`/claim-swap is verified
 off-chain — ADR-0006). One TS vitest **e2e per phase** (`e2e/`) checks real-validator parity. TS
 **unit/contract** tests cover off-chain logic.
