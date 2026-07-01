@@ -1,8 +1,7 @@
 # Demo story — EUDI Wallet × Solana
 
-The canonical narrative for the proof of concept: how to tell it, show it, and reproduce it. This is
-the storytelling layer for the blog post, social posts, talks, and a short demo video — the technical
-spec lives in [`docs/design/`](../design/EUDI-Wallet-and-Solana.md) and
+The narrative for the proof of concept: what it does, why it matters, how it works, and how to
+reproduce it. The technical spec lives in [`docs/design/`](../design/EUDI-Wallet-and-Solana.md) and
 [`docs/protocol/`](../protocol/nonce-commitment.md).
 
 **Status (2026-07-01):** the core path runs end-to-end and is verified — the released EUDI
@@ -83,6 +82,13 @@ Say these out loud early. They are what make the story land as serious rather th
 - **It is an independent proof of concept**, built on the public reference wallet and hosted test
   verifier — not an official EU project and not production-hardened.
 
+On the AI-agent framing, stated honestly:
+
+> If an agent holds an unconstrained key, an off-chain identity check is theater. **This PoC models the
+> other case:** high-value paths are **gated on-chain** — the agent key signs, but the program requires
+> a valid, government-rooted proof bound to that specific transaction.
+> **Identity authorization ≠ payment authorization.**
+
 ---
 
 ## Under the hood (for the curious)
@@ -160,9 +166,7 @@ UT 02`, the same trust anchor as the headless-wallet fixture).
 
 ---
 
-## Show it: demo + recording script
-
-### Before you record (≈15 minutes)
+## Reproduce the demo
 
 ```bash
 pnpm install
@@ -181,67 +185,8 @@ pnpm --filter @eudi/e2e exec vitest run phase4-phone-e2e
 
 Requirements: Solana 4.0.3 + Anchor 1.0.2 (see root `README.md`), the EUDI reference Android wallet, a
 PID credential on the device, and internet for `verifier-backend.eudiw.dev` (not `dev.*` — wrong trust
-list).
-
-### Recording script (~2–3 minutes)
-
-| #   | On screen                                      | Say (≈15–20 s)                                                                                                            |
-| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 0   | Title                                          | "Europe's identity wallet and Solana share a curve — so the chain can verify a real EU identity-wallet signature itself."  |
-| 1   | Explain the threshold (or `apps/web-viz`)      | "An agent wants a high-value transfer. Policy says: this needs a real human's sign-off — not just a click in a hot wallet." |
-| 2   | Terminal: commitment + QR from capture harness | "We fold the exact Solana action into the challenge the wallet signs. The phone signs *this* action — not a generic login." |
-| 3   | Phone: scan → present                          | "The holder presents from their EU identity wallet — disclosing only the credential's issuing country, no name or personal data; only the binding proof reaches the chain." |
-| 4   | Terminal: capture success / verifier poll      | "The EU reference verifier checks issuer, disclosures, and signature off-chain."                                           |
-| 5   | Terminal: e2e green / gate tx confirms         | "The same proof gates the transaction. Solana verifies the P-256 signature via the precompile — atomically, no oracle."    |
-| 6   | (Optional) replay attempt                      | "Submit it again? Nonce consumed. Anti-replay is enforced by the program, not by trust."                                   |
-| 7   | End card                                       | Repo URL · "Two worlds, one shared key. No middleman in the transaction."                                                  |
-
-### Fallbacks
-
-| Problem                   | Fallback                                                                 |
-| ------------------------- | ------------------------------------------------------------------------ |
-| Phone timeout             | Show the pre-captured fixture + run the offline `phase4-phone-capture` tests |
-| Validator flaky           | Record the on-chain half from a good take; narrate the live identity half |
-| No PID on audience device | Present from your own phone; link to EUDI wallet releases in the description |
-
----
-
-## How to pitch it (per audience & channel)
-
-**The spine is always the same** — the shared curve makes native, private, middleman-free
-verification possible. Only the doorway changes.
-
-### Lead with
-
-- **The shared-curve primitive** — a real EUDI reference wallet, verified natively on Solana, no oracle.
-- **Binding, not attributes** — the chain verifies a trusted-issuer-rooted signature bound to *this
-  exact action*, and never sees the disclosed attributes.
-- **It runs** — real reference wallet, live validator, open source, with the 7 on-chain must-fail
-  negatives + the live-validator e2e passing. Not a mock, not a slide.
-
-### Do not lead with
-
-- **"AI agents need human confirmation"** as the thesis — it's a contestable assumption and invites
-  hype fatigue. It's the *flagship demo*, not the headline.
-- **"Put your ID on the blockchain"** — the phrasing both communities distrust. You are doing the
-  opposite: nothing personal touches the chain.
-- **"Blockchain fixes identity / KYC"** — overclaims and alienates both audiences.
-
-### Honest agent pitch
-
-> If an agent holds an unconstrained key, an off-chain identity check is theater. **This PoC models the
-> other case:** high-value paths are **gated on-chain** — the agent key signs, but the program requires
-> a valid, government-rooted proof bound to that specific transaction.
-> **Identity authorization ≠ payment authorization.**
-
-### Audience & channel cheat sheet
-
-| Audience / channel        | Lead with                                                             | De-emphasize             |
-| ------------------------- | --------------------------------------------------------------------- | ------------------------ |
-| **Solana / r/solana**     | SIMD-0075 precompile, native on-chain verification, atomic, no oracle | eIDAS / OpenID4VP detail |
-| **EUDI / identity / privacy** | Solana as the on-chain consumer of a standard-verifier OpenID4VP presentation; binding-only, no attributes on-chain | Solana-specific jargon   |
-| **Grant / hackathon**     | Real reference wallet + passing gate/e2e tests + a reusable interop primitive | byte-level layouts       |
-| **Twitter/X**             | "Every EU member state must offer citizens a digital ID wallet — and they sign with the same curve Solana verifies natively (SIMD-0075). So I had a real EUDI reference wallet approve a Solana tx: signature verified on-chain, atomically, zero identity attributes on the chain." | —                        |
+list). Each captured presentation carries one one-time nonce: re-running the happy-path gate against
+the same validator will (correctly) revert `NonceConsumed` — reset the validator or re-capture.
 
 ---
 
@@ -266,9 +211,6 @@ verification possible. Only the doorway changes.
 - A full backend or on-chain policy engine beyond the gate (out of PoC scope).
 - The stretch EVM adapter (deferred) — the point that "the moat is the binding, not the chain" is made
   in the narrative, not yet in code.
-
-A **recorded walkthrough + this story + the green tests** is enough for build-in-public and grant
-submissions.
 
 ---
 

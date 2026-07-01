@@ -1,5 +1,5 @@
-# Local-only design pointer (holds the absolute Obsidian vault path — never commit)
-DESIGN.local.md
+# Local-only files (design pointer, demo/GTM playbook — hold local paths/strategy; never commit)
+*.local.md
 
 # Rust / Anchor
 /target
