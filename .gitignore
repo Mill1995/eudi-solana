@@ -34,3 +34,7 @@ coverage/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local agent / editor config (machine-local paths + CLI allowlists — never publish)
+.claude/
+.cursor/
