@@ -28,7 +28,6 @@ status: planning
 > - Snapshot taken: **2026-06-20**
 > - Canonical source: see `DESIGN.local.md` (gitignored) for the local vault path + an `obsidian://` link.
 > - Execution status is tracked in [`../../plans/ROADMAP.md`](../../plans/ROADMAP.md), not here.
-> - `[[wikilinks]]` below are breadcrumbs from the source vault and will not resolve in this repo.
 
 # EUDI Wallet and Solana
 
@@ -39,7 +38,7 @@ status: planning
 
 ## 🎯 Why this matters
 
-On-chain identity today is stuck between two bad options: fully anonymous (a wallet address is just a random public key with no link to a real person) or weak proof-of-personhood (iris scans, social-graph scoring). The [[EU Digital Identity Wallet]] is a third thing — a government-rooted credential at ==Level of Assurance High== that every EU member state must offer, and that very large online platforms must accept under defined conditions (only where they already require strong user authentication, on the user's request — eIDAS Art. 5f; regulated private relying parties follow by ~2027).
+On-chain identity today is stuck between two bad options: fully anonymous (a wallet address is just a random public key with no link to a real person) or weak proof-of-personhood (iris scans, social-graph scoring). The EU Digital Identity Wallet is a third thing — a government-rooted credential at ==Level of Assurance High== that every EU member state must offer, and that very large online platforms must accept under defined conditions (only where they already require strong user authentication, on the user's request — eIDAS Art. 5f; regulated private relying parties follow by ~2027).
 
 Bolt that onto Solana and you can build things _neither system can do alone_: Sybil-resistant governance and fair airdrops, legally-binding on-chain agreements, privacy-preserving compliance for self-custodial finance, and human-authorization proofs for the emerging agent economy. The EU market context is real too — Solana Mobile is explicitly targeting European stablecoin and bank-connectivity use cases.
 
@@ -50,51 +49,51 @@ Bolt that onto Solana and you can build things _neither system can do alone_: Sy
 
 ### The EUDI Wallet
 
-> The **EUDI Wallet** is a user-controlled app, mandated under [[eIDAS Regulation|eIDAS 2.0]], that lets EU citizens store and selectively present government-verified identity data and attestations.
+> The **EUDI Wallet** is a user-controlled app, mandated under eIDAS 2.0, that lets EU citizens store and selectively present government-verified identity data and attestations.
 
-It holds **PID** (Person Identification Data — your core identity), plus attestations like a mobile driving licence ([[mDL]]), age proofs, or professional qualifications. Think of it as a digital wallet whose "cards" are cryptographically signed by trusted government issuers.
+It holds **PID** (Person Identification Data — your core identity), plus attestations like a mobile driving licence (mDL), age proofs, or professional qualifications. Think of it as a digital wallet whose "cards" are cryptographically signed by trusted government issuers.
 
 ### Level of Assurance High & the WSCD
 
 > **Level of Assurance High** is the strongest eIDAS identity-assurance tier, and it requires identity keys to live in a certified secure device called a **WSCD** (Wallet Secure Cryptographic Device).
 
-On a phone, the WSCD is the OS-level secure hardware — [[Android Keystore]] backed by **StrongBox**, or an equivalent secure element. ==The EUDI identity key lives here, never in the Solana wallet.== Certification — not raw security — is the gate: "it uses a secure element" is _not_ the same as "certified for LoA High."
+On a phone, the WSCD is the OS-level secure hardware — Android Keystore backed by **StrongBox**, or an equivalent secure element. ==The EUDI identity key lives here, never in the Solana wallet.== Certification — not raw security — is the gate: "it uses a secure element" is _not_ the same as "certified for LoA High."
 
 ### Qualified Electronic Signature (QES)
 
 > A **QES** is an electronic signature that is _legally equivalent to a handwritten signature_ across the entire EU.
 
-This is a primitive unique to eIDAS — no crypto-native signer offers it. It's what makes "legally-binding on-chain agreement" possible. (Engineering caveat on QES curves in [[#QES as a layer on top]].)
+This is a primitive unique to eIDAS — no crypto-native signer offers it. It's what makes "legally-binding on-chain agreement" possible. (Engineering caveat on QES curves in QES as a layer on top.)
 
 ### Selective disclosure & pseudonyms
 
 > **Selective disclosure** lets you reveal only a single fact (e.g. "over 18") without exposing the underlying data (your birthdate). A **pseudonym** lets a service recognise you across sessions _without_ learning your identity.
 
-EUDI pseudonyms can be made **scope-specific** — unique per (person, context) and unlinkable across contexts. Selective disclosure is what lets the human authorizer in the [[#🛠️ Concrete walkthrough: Human-authorization for agents|agent walkthrough]] prove only "a verified adult." (Note: _uniqueness_ — telling one verified person from another — is a **separate** property that requires a [[Nullifiers|nullifier]], _not_ selective disclosure.) Scope-specific pseudonyms seed the Sybil-resistance idea via that nullifier.
+EUDI pseudonyms can be made **scope-specific** — unique per (person, context) and unlinkable across contexts. Selective disclosure is what lets the human authorizer in the agent walkthrough prove only "a verified adult." (Note: _uniqueness_ — telling one verified person from another — is a **separate** property that requires a nullifier, _not_ selective disclosure.) Scope-specific pseudonyms seed the Sybil-resistance idea via that nullifier.
 
 ### Solana & the Solana wallet
 
 > **Solana** is a fast, low-cost Layer-1 blockchain; a **Solana wallet** holds the Ed25519 key that signs transactions and self-custodies assets.
 
-Solana brings programmable [[Solana Programs|on-chain programs]], cheap settlement, and self-custody — but on its own has no notion of a verified real-world identity.
+Solana brings programmable on-chain programs, cheap settlement, and self-custody — but on its own has no notion of a verified real-world identity.
 
 ### Two curves: Ed25519 vs P-256
 
 > Solana transactions are signed with **Ed25519** (EdDSA); EUDI credentials are signed with **P-256** (ECDSA, a.k.a. secp256r1 / prime256v1).
 
-These are _different, incompatible_ curves doing _different jobs_: Ed25519 for fast deterministic transaction signing, P-256 because it's the universal curve for hardware secure elements, passkeys/[[WebAuthn and Passkeys|WebAuthn]], and — crucially — EUDI.
+These are _different, incompatible_ curves doing _different jobs_: Ed25519 for fast deterministic transaction signing, P-256 because it's the universal curve for hardware secure elements, passkeys/WebAuthn, and — crucially — EUDI.
 
 ### SIMD-0075: the secp256r1 precompile
 
 > **SIMD-0075** (live on mainnet June 2025) added a Solana precompile that verifies P-256 signatures _on-chain_, at address `Secp256r1SigVerify1111111111111111111111111`.
 
-==This is the hinge of the whole integration.== Before it, Solana couldn't "read" a P-256 signature; after it, a program can verify an EUDI-side signature directly on-chain. (It was originally built for passkeys — same curve.) The engineering specifics — instruction layout, cost, gotchas — are in [[#The SIMD-0075 precompile in practice]].
+==This is the hinge of the whole integration.== Before it, Solana couldn't "read" a P-256 signature; after it, a program can verify an EUDI-side signature directly on-chain. (It was originally built for passkeys — same curve.) The engineering specifics — instruction layout, cost, gotchas — are in The SIMD-0075 precompile in practice.
 
 ### The bridge isn't Solana-specific: RIP-7212 on Ethereum L2s
 
-> [[RIP-7212]] is Ethereum's analogue of SIMD-0075 — a secp256r1 precompile (at address `0x100`) that verifies P-256 signatures on-chain, deployed across multiple Ethereum L2s.
+> RIP-7212 is Ethereum's analogue of SIMD-0075 — a secp256r1 precompile (at address `0x100`) that verifies P-256 signatures on-chain, deployed across multiple Ethereum L2s.
 
-Worth internalising: ==the entire EUDI half of this design is chain-agnostic.== The wallet, the mdoc/SD-JWT credentials, the P-256 signatures, and the [[OpenID4VP]] flow don't know or care what chain is on the other side. So the only requirement is "can this chain verify P-256 cheaply on-chain," and **both Solana (SIMD-0075) and Ethereum L2s (RIP-7212) qualify**. Mainnet Ethereum now does too, via [[EIP-7951]] — shipped in the **Fusaka** upgrade (mainnet Dec 2025, _not_ Pectra) — which keeps full interface compatibility with RIP-7212.
+Worth internalising: ==the entire EUDI half of this design is chain-agnostic.== The wallet, the mdoc/SD-JWT credentials, the P-256 signatures, and the OpenID4VP flow don't know or care what chain is on the other side. So the only requirement is "can this chain verify P-256 cheaply on-chain," and **both Solana (SIMD-0075) and Ethereum L2s (RIP-7212) qualify**. Mainnet Ethereum now does too, via EIP-7951 — shipped in the **Fusaka** upgrade (mainnet Dec 2025, _not_ Pectra) — which keeps full interface compatibility with RIP-7212.
 
 Two consequences:
 
@@ -166,10 +165,10 @@ sequenceDiagram
     Chain-->>App: Gated action executes (atomic)
 ```
 
-The transaction carries **both halves at once**: a precompile instruction (the P-256 identity proof) and the actual program call, all wrapped in one Ed25519 signature. Either both succeed or neither does. The concrete challenge formula and transaction shape are in [[#The binding / challenge construction (concretely)]].
+The transaction carries **both halves at once**: a precompile instruction (the P-256 identity proof) and the actual program call, all wrapped in one Ed25519 signature. Either both succeed or neither does. The concrete challenge formula and transaction shape are in The binding / challenge construction (concretely).
 
 > [!note] On-chain vs off-chain
-> You do **not** put the whole credential on-chain — full credential parsing, issuer-chain validation, and revocation are heavy and would leak personal data. They stay off-chain (in the wallet, or a verifier). What gets verified on-chain is a **compact proof**: a P-256 signature, or for privacy a [[Zero-Knowledge Proofs|zero-knowledge proof]]. The program just needs to know which issuer keys to trust.
+> You do **not** put the whole credential on-chain — full credential parsing, issuer-chain validation, and revocation are heavy and would leak personal data. They stay off-chain (in the wallet, or a verifier). What gets verified on-chain is a **compact proof**: a P-256 signature, or for privacy a zero-knowledge proof. The program just needs to know which issuer keys to trust.
 
 ## 🛠️ Concrete walkthrough: Human-authorization for agents
 
@@ -181,9 +180,9 @@ An agent's Solana key can sign anything the agent decides to do. On-chain, there
 
 ### The key idea: the sanction proof
 
-> A **sanction proof** is a [[#SIMD-0075: the secp256r1 precompile|P-256]] signature from a human's EUDI wallet over a challenge that binds _this exact agent action_ — the agent's Solana key + the action + a fresh nonce. Verified on-chain, it proves a real, eIDAS-verified human authorized precisely that transaction, and nothing else.
+> A **sanction proof** is a P-256 signature from a human's EUDI wallet over a challenge that binds _this exact agent action_ — the agent's Solana key + the action + a fresh nonce. Verified on-chain, it proves a real, eIDAS-verified human authorized precisely that transaction, and nothing else.
 
-This is the [[#🔍 How it works: binding identity to an on-chain action|generic binding flow]] above, instantiated with **two roles**: the human's ==EUDI key sanctions==, the agent's ==Solana key executes==. The human never custodies the agent; the agent never holds the human's identity key. They're linked only by the data they co-sign.
+This is the generic binding flow above, instantiated with **two roles**: the human's ==EUDI key sanctions==, the agent's ==Solana key executes==. The human never custodies the agent; the agent never holds the human's identity key. They're linked only by the data they co-sign.
 
 ### The flow
 
@@ -202,7 +201,7 @@ sequenceDiagram
     Chain-->>Agent: Action executes (atomic) — flagged human-authorized
 ```
 
-**Setup:** the program holds a list of _trusted government issuers_, a per-agent _policy_ (e.g. "transfers over 1,000 USDC need a human sanction; a [[#QES as a layer on top|QES]] over 100,000"), and a nonce/freshness check. Low-value actions stay fully autonomous; only actions crossing a policy threshold demand a sanction.
+**Setup:** the program holds a list of _trusted government issuers_, a per-agent _policy_ (e.g. "transfers over 1,000 USDC need a human sanction; a QES over 100,000"), and a nonce/freshness check. Low-value actions stay fully autonomous; only actions crossing a policy threshold demand a sanction.
 
 1. **Agent proposes.** The agent assembles a high-value action and builds the challenge binding it to its own Solana key + a fresh nonce.
 2. **Human sanctions.** Their EUDI wallet produces a P-256 proof over the challenge — selectively disclosing only what's needed (e.g. "a verified adult", or for org actions a _representation/mandate attestation_ that they may act for the company). For the top tier, a QES makes the sanction legally binding EU-wide.
@@ -213,7 +212,7 @@ sequenceDiagram
 - **A clean human-vs-autonomous line, on-chain.** A counterparty, an auditor, or the program itself can tell which agent actions a real person stood behind. ==A government-grade human-in-the-loop primitive that no other wallet stack offers.==
 - **Liability & accountability.** A sanctioned action ties back — through eIDAS due process, not public doxxing — to an accountable, identified person. Crucial for high-value or regulated agent activity.
 - **Policy-gated autonomy.** Spending limits and risk thresholds become enforceable on-chain: routine actions autonomous, consequential ones human-gated, the riskiest QES-gated.
-- **Privacy-preserving by default.** The sanction can prove "a verified human" or "an authorized company representative" without exposing identity on-chain (uniqueness/dedup is a separate, [[Nullifiers|nullifier]]-based property — **V2**).
+- **Privacy-preserving by default.** The sanction can prove "a verified human" or "an authorized company representative" without exposing identity on-chain (uniqueness/dedup is a separate, nullifier-based property — **V2**).
 - **Self-custodial throughout.** The agent keeps its operational key; the human keeps their EUDI key in the certified WSCD. No intermediary custodies either.
 
 ### Use cases
@@ -222,21 +221,21 @@ sequenceDiagram
 - **Agent-to-agent commerce** — counterparties demand proof a real, accountable human backs a high-value deal before settling.
 - **AI shopping / booking / payment agents** — a human authorizes the actual spend, bound to the exact purchase.
 - **Delegated mandates** — an EUDI _representation attestation_ proves the human may act for an organization, scoping the agent's authority to that mandate.
-- **Regulated agent transfers** — stack with [[#💡 Other ideas in this space|compliance-at-transfer]] so an agent moving a regulated asset carries _both_ an eligibility proof and a human sanction.
+- **Regulated agent transfers** — stack with compliance-at-transfer so an agent moving a regulated asset carries _both_ an eligibility proof and a human sanction.
 
 > [!note] Why this fits the Solana & EUDI ecosystem right now
-> **Solana** is explicitly positioning for the agent economy (dedicated agent hackathons — e.g. the Feb 2026 Colosseum AI-agent hackathon with a $100K pool) and its speed and low fees suit agent transaction volume. Solana Mobile / Seeker can hold both halves on the human's device — the EUDI key in the WSCD, the approval UX in-app. **EUDI** supplies exactly what agents lack: a government root-of-trust for the human, _mandate/representation_ attestations for org-acting agents, and the eIDAS **QES** for legally-binding high-value sign-offs. Agent economy × government identity is a genuinely novel combination — and it's the recommended first showcase in the [[#🗺️ Build roadmap: concept → proof of concept|build roadmap]].
+> **Solana** is explicitly positioning for the agent economy (dedicated agent hackathons — e.g. the Feb 2026 Colosseum AI-agent hackathon with a $100K pool) and its speed and low fees suit agent transaction volume. Solana Mobile / Seeker can hold both halves on the human's device — the EUDI key in the WSCD, the approval UX in-app. **EUDI** supplies exactly what agents lack: a government root-of-trust for the human, _mandate/representation_ attestations for org-acting agents, and the eIDAS **QES** for legally-binding high-value sign-offs. Agent economy × government identity is a genuinely novel combination — and it's the recommended first showcase in the build roadmap.
 
 ## 💡 Other ideas in this space
 
-A broader menu of EUDI × Solana concepts, all built on the same binding primitive (so the [[#🧱 The shared core layer]] serves all of them):
+A broader menu of EUDI × Solana concepts, all built on the same binding primitive (so the shared core layer (below) serves all of them):
 
-- **Legally-binding on-chain agreements** — pair an on-chain action with a [[#Qualified Electronic Signature (QES)|QES]] over the same hash (on-chain enforceable _and_ court-admissible EU-wide).
-- **Compliance-at-transfer** — a regulated stablecoin/RWA requires a selective-disclosure eligibility proof at transfer time, while assets stay self-custodied. Self-sovereign, privacy-preserving, [[MiCA]]-shaped.
+- **Legally-binding on-chain agreements** — pair an on-chain action with a QES over the same hash (on-chain enforceable _and_ court-admissible EU-wide).
+- **Compliance-at-transfer** — a regulated stablecoin/RWA requires a selective-disclosure eligibility proof at transfer time, while assets stay self-custodied. Self-sovereign, privacy-preserving, MiCA-shaped.
 - **Pseudonymous-but-accountable reputation** — verified-human-only marketplaces and anti-bot social, with accountability recoverable through due process.
-- **Sybil-resistant governance & fair distribution** — one-person-one-vote/share for DAOs, quadratic funding, or airdrops, gated by a scope-specific [[Nullifiers|nullifier]] (a one-way per-context tag from your verified identity, so one person ⇒ one tag per scope ⇒ one vote). The privacy-preserving version needs ZK and is **V2** — the EUDI ZKP track (TS4 / Use Case C) isn't off-the-shelf yet; a non-private uniqueness tag is buildable today.
+- **Sybil-resistant governance & fair distribution** — one-person-one-vote/share for DAOs, quadratic funding, or airdrops, gated by a scope-specific nullifier (a one-way per-context tag from your verified identity, so one person ⇒ one tag per scope ⇒ one vote). The privacy-preserving version needs ZK and is **V2** — the EUDI ZKP track (TS4 / Use Case C) isn't off-the-shelf yet; a non-private uniqueness tag is buildable today.
 - **Credential-gated real-world ↔ on-chain hybrids** — present an mDL to legally rent a car, settle instantly on-chain, no intermediary.
-- **Human-authorization for agents** — attach a "a verified accountable human sanctioned this" proof to autonomous-agent transactions. _(Detailed in the [[#🛠️ Concrete walkthrough: Human-authorization for agents|walkthrough above]] — the recommended first showcase.)_
+- **Human-authorization for agents** — attach a "a verified accountable human sanctioned this" proof to autonomous-agent transactions. _(Detailed in the walkthrough above — the recommended first showcase.)_
 - **Identity-anchored recovery/inheritance** _(speculative)_ — government identity or representation attestations as recovery factors (tension with EUDI device-binding).
 
 ---
@@ -261,7 +260,7 @@ A broader menu of EUDI × Solana concepts, all built on the same binding primiti
 |Compliance-at-transfer|a boolean eligibility predicate + reusability|
 |Credential-gated hybrids|an mDL/attestation type|
 |Human-authorization for agents|an agent-key + "human sanctioned" distinction|
-|Legally-binding agreements|a [[#QES as a layer on top\|QES]] + hash-commitment|
+|Legally-binding agreements|a QES + hash-commitment|
 |Sybil governance / reputation|a nullifier + uniqueness registry (ZK = V2)|
 
 Five of six are the **same machine with a different gate**. Only QES and ZK-nullifiers introduce genuinely new cryptographic surface — and both can be deferred.
@@ -298,7 +297,7 @@ bytes 16..:    appended data (helper packs: pubkey[16..49], sig[49..113], messag
 - Low-S mandatory → the signer must normalise `s = min(s, n−s)`.
 - A signed message is valid **forever** → replay protection comes from message _content_ (nonce/expiry/slot-hash), never from the signature.
 - Read offsets **unaligned** (an April 2025 alignment bug assumed 2-byte alignment; fixed via `read_unaligned`).
-- The **1,232-byte transaction packet limit** constrains what you can pack — feed the precompile only minimal bytes (see [[#❗ Blockers & open design decisions]]). _(An active proposal, SIMD-0296, would raise this to 4,096 bytes over QUIC — still the live limit as of 2026.)_
+- The **1,232-byte transaction packet limit** constrains what you can pack — feed the precompile only minimal bytes (see Blockers & open design decisions, below). _(An active proposal, SIMD-0296, would raise this to 4,096 bytes over QUIC — still the live limit as of 2026.)_
 
 ## The binding / challenge construction (concretely)
 
@@ -308,7 +307,7 @@ Make the proof valid for exactly one account and one action:
 challenge = H( domain_separator || solana_pubkey || action_id || nonce || expiry )
 ```
 
-`solana_pubkey` is the Ed25519 key that co-signs the transaction; `nonce` is fresh; `expiry` bounds validity. In the real EUDI flow the **whole `challenge` becomes the [[OpenID4VP]] `nonce`** — encode it as base64url-nopad of the 32-byte hash (43 chars, charset-legal) — which the wallet copies verbatim into the **SD-JWT VC Key Binding JWT** it signs (alongside `aud`/`client_id` + `sd_hash`). (For mdoc the nonce is instead buried in the `SessionTranscript` CBOR — harder to read back; this is one reason v1 uses SD-JWT VC.)
+`solana_pubkey` is the Ed25519 key that co-signs the transaction; `nonce` is fresh; `expiry` bounds validity. In the real EUDI flow the **whole `challenge` becomes the OpenID4VP `nonce`** — encode it as base64url-nopad of the 32-byte hash (43 chars, charset-legal) — which the wallet copies verbatim into the **SD-JWT VC Key Binding JWT** it signs (alongside `aud`/`client_id` + `sd_hash`). (For mdoc the nonce is instead buried in the `SessionTranscript` CBOR — harder to read back; this is one reason v1 uses SD-JWT VC.)
 
 > [!warning] Freshness is the #1 binding trap
 > A bare `solana_pubkey` (or its hash) as the nonce is **constant per agent and fully replayable**. OpenID4VP §5.2 _mandates_ a fresh cryptographically-random nonce per request, so you **must** fold a per-request `freshness_random` + `expiry` into the hashed commitment (as in the formula above). That single 32-byte hash then carries _both_ the Solana binding _and_ freshness. Store `{freshness_random, solana_pubkey, action, expiry}` server-side keyed by transaction, and one-time-consume it on the chain side.
@@ -325,11 +324,11 @@ tx = [
 The gating instruction: introspects ix #0, recomputes/extracts the expected `challenge` and asserts equality, asserts the embedded `solana_pubkey` == the tx's actual Ed25519 signer, checks nonce freshness, checks the issuer registry, performs the action. Whole tx fails if the precompile fails; the program fails if the message doesn't match ⇒ all-or-nothing.
 
 > [!tip] Freshness patterns (corrected 2026)
-> Current [[LazorKit]] V2 uses `Clock::get()` for a ~150-slot freshness window **plus a monotonic `u32` "odometer" counter** for replay — _not_ the SlotHashes sysvar (that described an earlier design). Three viable patterns: a **nonce PDA** (exactly-once, simplest to reason about), a **`Clock` 150-slot window** (cheap, no persistent write, but only _bounds_ the window), or a **monotonic counter** (strict exactly-once). ==v1 uses **nonce PDA + expiry**== — the cleanest way to make replay _and_ stale-nonce provably fail.
+> Current LazorKit V2 uses `Clock::get()` for a ~150-slot freshness window **plus a monotonic `u32` "odometer" counter** for replay — _not_ the SlotHashes sysvar (that described an earlier design). Three viable patterns: a **nonce PDA** (exactly-once, simplest to reason about), a **`Clock` 150-slot window** (cheap, no persistent write, but only _bounds_ the window), or a **monotonic counter** (strict exactly-once). ==v1 uses **nonce PDA + expiry**== — the cleanest way to make replay _and_ stale-nonce provably fail.
 
 ## Prior art & reference repos
 
-- **[[LazorKit]]** (`lazor-kit/program-v2`) — mainnet passkey smart-wallet (program id `LazorjRFNavitUaBu5m3WaNPjU1maipvSW2rZfAFAKi`); PDA-per-**authority** (seeds `['authority', wallet, id_hash]`, roles Owner/Admin/Spender, plus separate Session PDAs — _not_ literally one PDA per passkey), `Clock::get()` 150-slot freshness **+ a monotonic `u32` odometer counter** for replay (not SlotHashes), explicit program-id + offset introspection checks; audited by Accretion (README self-reports "17/17 issues resolved" covering signature-binding + replay — the audit PDF is in the repo's `audits/`). ==Strongest reference for the gating + replay design.== (Track the **2.x** SDK line — npm latest `@lazorkit/wallet` 2.0.1, Dec 2025; the old "do not use in production" warning was tied to the obsolete v1.4.8.)
+- **LazorKit** (`lazor-kit/program-v2`) — mainnet passkey smart-wallet (program id `LazorjRFNavitUaBu5m3WaNPjU1maipvSW2rZfAFAKi`); PDA-per-**authority** (seeds `['authority', wallet, id_hash]`, roles Owner/Admin/Spender, plus separate Session PDAs — _not_ literally one PDA per passkey), `Clock::get()` 150-slot freshness **+ a monotonic `u32` odometer counter** for replay (not SlotHashes), explicit program-id + offset introspection checks; audited by Accretion (README self-reports "17/17 issues resolved" covering signature-binding + replay — the audit PDF is in the repo's `audits/`). ==Strongest reference for the gating + replay design.== (Track the **2.x** SDK line — npm latest `@lazorkit/wallet` 2.0.1, Dec 2025; the old "do not use in production" warning was tied to the obsolete v1.4.8.)
 - **Blueshift "Secp256r1 on Solana" course** (Anchor + Pinocchio) and the **Pinocchio Secp256r1 Vault** challenge — full introspection patterns with an **authority check** (bind recipient into the message to stop front-running) and **expiry check** (timestamp in the message).
 - **`GuidoDipietro/solana-ed25519-secp256k1-sig-verification`** — canonical Anchor introspection example; the technique transfers directly.
 - **`@auth0/mdl`** (TypeScript, ISO 18013-5) — generate genuinely-shaped mdoc artifacts for a realistic mock. walt.id `waltid-identity` (Kotlin) is an alternative.
@@ -376,7 +375,7 @@ Reference implementations live in the **`eu-digital-identity-wallet`** GitHub or
 
 ## QES as a layer on top
 
-A [[#Qualified Electronic Signature (QES)|QES]] is realised via ETSI AdES formats (CAdES/XAdES/PAdES/JAdES); the underlying algorithm can be **RSA or ECDSA**.
+A QES is realised via ETSI AdES formats (CAdES/XAdES/PAdES/JAdES); the underlying algorithm can be **RSA or ECDSA**.
 
 - **Can it sign an arbitrary hash?** Yes — CAdES/JAdES can sign a pre-computed digest (the EC's DSS library supports detached `DigestDocument`). So a QES over the same agreement hash a Solana action commits to is feasible.
 - **Is the QES signature precompile-verifiable?** _Only if_ the qualified cert is **ECDSA-P-256**. Many QES deployments are RSA → the precompile can't verify them. So: ECDSA-P-256 QES ⇒ verify on-chain; RSA QES ⇒ verify off-chain (DSS) and anchor the validated hash. This is exactly why QES sits _on top of_ the core, not inside it.
@@ -403,7 +402,7 @@ A [[#Qualified Electronic Signature (QES)|QES]] is realised via ETSI AdES format
 | 11 | **Off-chain stack** | **TypeScript/Node (Credo + `oid4vc-ts`)** + `@solana/web3.js` | One language; Credo is the German FUNKE/EasyPID engine; aligns with Solana tooling |
 | 12 | **Showcase shape** | **Scripted policy-agent + CLI + minimal web viz** | Keeps the novel crypto the star; no LLM scaffolding competing for time |
 
-**Defaulted (easily reversible):** Anchor (v1; Pinocchio later for CU savings) · custom-PDA attestation (v1; [[Solana Attestation Service]] later) · Apache-2.0 monorepo.
+**Defaulted (easily reversible):** Anchor (v1; Pinocchio later for CU savings) · custom-PDA attestation (v1; Solana Attestation Service later) · Apache-2.0 monorepo.
 
 ## Why Solana first (and how "chain-agnostic" survives)
 
@@ -430,7 +429,7 @@ The instinct "doesn't off-chain verification reintroduce a trusted middleman?" i
 So **Option A** splits the work honestly:
 
 - **On-chain (the part only the chain can give you):** verify the holder's KB-JWT signature via the precompile, assert it binds the actual Solana signer + a fresh, unconsumed, unexpired nonce. This is what makes the sanction **atomic with the action and replay-proof**.
-- **Off-chain (reproducible by anyone):** verify the issuer signature + revocation + expiry against `issuer.eudiw.dev` / the Trusted List. A lightweight **on-chain attestation** (your orchestrator writes it; custom PDA in v1, [[Solana Attestation Service]] later) bridges "holder key X is rooted in a trusted issuer" so the program can still _gate_ on government-rooting without parsing credentials on-chain.
+- **Off-chain (reproducible by anyone):** verify the issuer signature + revocation + expiry against `issuer.eudiw.dev` / the Trusted List. A lightweight **on-chain attestation** (your orchestrator writes it; custom PDA in v1, Solana Attestation Service later) bridges "holder key X is rooted in a trusted issuer" so the program can still _gate_ on government-rooting without parsing credentials on-chain.
 
 > [!warning] The one irreducible off-chain bit: revocation
 > "Is this credential still valid _right now_?" is live, mutable, external data — a chain can't fetch it unprompted. Every honest design is therefore a hybrid. This is also why **"verify both signatures on-chain" (Option B) is a false economy**: it looks more trustless but _still_ can't check revocation, at much higher on-chain cost.
@@ -492,7 +491,7 @@ flowchart TB
     P0 --> P1 --> P2 --> P3 --> P4
 ```
 
-> [!note] This roadmap reflects the [[#✅ v1 resolved decisions & design rationale|resolved v1 decisions]] — tracer-bullet first, real bytes early, SD-JWT VC, TypeScript/Credo off-chain.
+> [!note] This roadmap reflects the resolved v1 decisions — tracer-bullet first, real bytes early, SD-JWT VC, TypeScript/Credo off-chain.
 
 **Phase 0 — Hello world (a weekend).** Rust + Anchor + `solana-test-validator` + a TS client. Hand-roll an ES256/P-256 keypair, sign a fixed message, build the precompile instruction, submit, confirm it passes and that a tampered/high-S sig fails. _Build-in-public:_ "Solana verifying the same curve your phone's secure enclave uses."
 
@@ -500,7 +499,7 @@ flowchart TB
 
 **Phase 2 — Harden the core + real wire flow (1–2 weekends — THE reusable artifact).** Make replay, wrong-signer, stale-nonce, expired, wrong-audience, and unknown-issuer all **provably fail**. Add **nonce PDA + expiry**, the **trusted-issuer registry**, and the **off-chain-verified issuer attestation** (custom PDA; SAS later). Wire the full real flow: Credo holder ↔ self-hosted `eudi-srv-web-verifier-endpoint-23220-4-kt` ↔ a real credential from `issuer.eudiw.dev`. ==This is THE reusable artifact== — public repo, Apache-2.0, README with the diagrams from this note.
 
-**Phase 3 — Showcase: human-authorization for agents (1–2 weekends — the centerpiece).** A scripted policy-agent that, before a high-value Solana action over its threshold, requires a "a verified accountable human sanctioned this" P-256 proof bound to that exact transaction — a clean on-chain human-authorized vs autonomous distinction (detailed at [[#🛠️ Concrete walkthrough: Human-authorization for agents]]). Demo = a CLI run showing the gated tx pass/fail + a minimal web viz of "autonomous vs human-authorized." _Chosen because:_ Solana is actively pushing the agent narrative, it's solo-buildable with no regulated counterparty, and on-chain necessity is genuine.
+**Phase 3 — Showcase: human-authorization for agents (1–2 weekends — the centerpiece).** A scripted policy-agent that, before a high-value Solana action over its threshold, requires a "a verified accountable human sanctioned this" P-256 proof bound to that exact transaction — a clean on-chain human-authorized vs autonomous distinction (detailed in the human-authorization walkthrough above). Demo = a CLI run showing the gated tx pass/fail + a minimal web viz of "autonomous vs human-authorized." _Chosen because:_ Solana is actively pushing the agent narrative, it's solo-buildable with no regulated counterparty, and on-chain necessity is genuine.
 
 **Phase 4 — Real phone wallet + funding (ongoing).** Swap the headless holder for a real phone wallet — **France Identité** or **Animo EasyPID** — presenting to your self-hosted verifier. "I connected a real government identity wallet to Solana" is the milestone post; pursue Superteam / Colosseum from here. _Stretch:_ the **EVM adapter** (~1 weekend — import OpenZeppelin `P256.sol`/Daimo, swap sysvar-introspection for a `staticcall` to `0x100`, re-add low-S) to demonstrate "the moat is the binding, not the chain."
 
@@ -533,7 +532,7 @@ flowchart TB
 > [!tip] Key takeaways
 > 
 > - EUDI = ==identity + legal trust==; Solana = ==value + settlement==. Complementary, not competing.
-> - The bridge is **P-256 + on-chain verification** (SIMD-0075 on Solana, [[RIP-7212]] on EVM L2s). ==The EUDI half is chain-agnostic.==
+> - The bridge is **P-256 + on-chain verification** (SIMD-0075 on Solana, RIP-7212 on EVM L2s). ==The EUDI half is chain-agnostic.==
 > - Bind identity to an action by putting the **Solana pubkey inside the signed challenge**; verify it on-chain via the **introspection pattern**.
 > - ==Build the shared core layer first== — it serves all six ideas; only QES and ZK-nullifiers are genuinely extra.
 > - Verify _compact proofs_ on-chain; keep credential parsing and privacy logic off-chain (ZK = V2).
@@ -551,7 +550,7 @@ flowchart TB
 
 # ❗ Blockers & open design decisions
 
-1. **Issuer signature vs holder signature.** The precompile verifies _one_ `(r,s)` over _one_ message. mdoc has two signatures (issuer over the MSO; device over the SessionTranscript). The precompile most naturally verifies the **holder/device-binding** signature. **Recommended:** verify the holder signature on-chain + bind to the Solana key; verify the issuer signature/credential validity **off-chain** (or via a separate attestation, e.g. [[Solana Attestation Service]]), and put the trusted key in the on-chain registry. ✅ **Resolved (v1): Option A** — exactly this; see [[#✅ v1 resolved decisions & design rationale]].
+1. **Issuer signature vs holder signature.** The precompile verifies _one_ `(r,s)` over _one_ message. mdoc has two signatures (issuer over the MSO; device over the SessionTranscript). The precompile most naturally verifies the **holder/device-binding** signature. **Recommended:** verify the holder signature on-chain + bind to the Solana key; verify the issuer signature/credential validity **off-chain** (or via a separate attestation, e.g. Solana Attestation Service), and put the trusted key in the on-chain registry. ✅ **Resolved (v1): Option A** — exactly this; see v1 resolved decisions & design rationale, below.
 2. **Message shape (the #1 risk)** — see the danger callout above.
 3. **Transaction size.** Real mdoc `DeviceResponse`s are multi-KB and won't fit in 1,232 bytes → pass only minimal bytes to the precompile.
 4. **Certification boundary.** The Solana key, program, and binding logic sit **outside** the certified WSCD boundary. That's fine for the proof's validity, but the Solana-side binding is only as strong as the orchestrator's correctness — the certified guarantee ends at the wallet's signature.
@@ -559,22 +558,6 @@ flowchart TB
 6. **Privacy.** A non-private uniqueness tag leaks a stable per-context identifier — fine for a POC and for accountable-not-anonymous cases, but _not_ the privacy of the ZK version (V2).
 7. ✅ **Resolved: CU cost.** 4,800 CU is the agave cost-model constant `SECP256R1_VERIFY_COST = COMPUTE_UNIT_TO_US_RATIO * 160` (30 × 160), confirmed verbatim in `cost-model/src/block_cost_limits.rs` — not a third-party estimate.
 8. ✅ **Resolved (2026-06-22): `sd_hash` is verified off-chain, not by the gate.** Condition 5 seals disclosure *content*, which Option A already keeps off-chain (alongside issuer signature + revocation) and bridges via the issuer attestation. The gate does **binding verification** and never reads a disclosure, so an on-chain `sd_hash` recompute would seal data the gate discards — and the preimage (`issuer-JWT ~ disclosure… ~`, **3770 bytes** in the captured PID fixture) cannot fit a 1232-byte tx regardless. So the on-chain gate enforces six conditions (1–4, 6, 7); the verifier checks `sd_hash` as standard SD-JWT presentation validation. No use case here gates on a disclosed attribute on-chain (all bridge via the attestation), and the privacy-preserving way to do so is the V2 ZK track, which replaces `sd_hash` with a predicate proof. This resolves an internal inconsistency between this note's "feed the precompile only the KB-JWT bytes" architecture and its earlier condition-5 framing. _(Applied to this snapshot ahead of the canonical vault sync.)_
-
-## 🔗 Related topics
-
-- [[2026-06-16 - European Digital Identity Wallet Ideas]] — the parent idea exploration this concept feeds into
-- [[eIDAS Regulation]] — the legal framework behind the EUDI Wallet
-- [[Zero-Knowledge Proofs]] — what makes the privacy-preserving variant work
-- [[Nullifiers]] — the Sybil-resistance primitive in depth
-- [[WebAuthn and Passkeys]] — same P-256 curve; SIMD-0075's original motivation
-- [[Solana Programs]] — where on-chain verification logic lives
-- [[OpenID4VP]] — the protocol a verifier uses to request a presentation
-- [[LazorKit]] — the reference passkey/secp256r1 wallet to crib the binding design from
-- [[RIP-7212]] / [[EIP-7951]] — the EVM equivalents of SIMD-0075
-- [[Solana Attestation Service]] — a place to put off-chain-verified issuer attestations
-- [[ISO 18013-5 mdoc]] / [[SD-JWT VC]] — the EUDI attestation formats
-- [[Android Keystore]] / [[StrongBox]] — the on-device WSCD
-- [[Quadratic Voting]] — a mechanism that _requires_ Sybil resistance
 
 ## 📚 Further reading
 
