@@ -129,15 +129,24 @@ function holderJwkFromCompact(compact: string): Jwk {
   return jwk;
 }
 
-/** Flip the final base64url char of the issuer JWT signature — corrupts only the issuer signature. */
+/**
+ * Flip a real byte of the issuer JWT signature — corrupts only the issuer signature.
+ *
+ * Operates on the decoded signature bytes, not the base64url text: a 64-byte Ed25519 signature encodes
+ * to 86 base64url chars whose last char carries only 2 significant bits, so flipping the final char is
+ * a no-op (the trailing bits are discarded on decode) and leaves a still-valid signature.
+ */
 function tamperIssuerSignature(compact: string): string {
   const [issuerJwt, ...rest] = compact.split("~");
   const [header, payload, signature] = (issuerJwt ?? "").split(".");
   if (header === undefined || payload === undefined || signature === undefined) {
     throw new Error("issuer JWT is not a 3-segment compact JWS");
   }
-  const flipped = signature.slice(-1) === "A" ? "B" : "A";
-  return [`${header}.${payload}.${signature.slice(0, -1)}${flipped}`, ...rest].join("~");
+  const bytes = Buffer.from(signature, "base64url");
+  const firstByte = bytes.at(0);
+  if (firstByte === undefined) throw new Error("issuer JWT signature is empty");
+  bytes[0] = firstByte ^ 0xff;
+  return [`${header}.${payload}.${bytes.toString("base64url")}`, ...rest].join("~");
 }
 
 /** Drop the first disclosure from a presentation so its shown set no longer matches the KB sd_hash. */
